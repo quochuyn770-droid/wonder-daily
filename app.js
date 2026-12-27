@@ -1088,9 +1088,13 @@
   // =========================================================================
   function setSyncStatus(status, label, modalMessage = null, modalKind = '') {
     const dot = document.getElementById('sync-dot');
-    const lbl = document.getElementById('sync-status-label');
+    const btn = document.getElementById('btn-open-sync');
     if (dot) dot.dataset.status = status;
-    if (lbl) lbl.textContent = label;
+    if (btn && label) {
+      const statusText = `Cài đặt & Đồng bộ: ${label}`;
+      btn.title = statusText;
+      btn.setAttribute('aria-label', statusText);
+    }
 
     if (modalMessage !== null) {
       const box = document.getElementById('sync-modal-status');

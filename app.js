@@ -2541,7 +2541,6 @@
       getOrCreateDailyDeck(true);
       resetCardRevealMemory();
       renderAll();
-      showToast('Đã xáo bài — Thực đơn mới đã sẵn sàng!');
     });
 
     // Explore controls

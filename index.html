@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="dark">
+<html lang="vi" data-theme="dark" data-font="playfair">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,13 +10,17 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23800020'/%3E%3Cpath d='M32 10l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z' fill='%23e8c99b'/%3E%3Ctext x='32' y='50' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='28' fill='%23f7f3ed'%3EW%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600&family=Noto+Serif+Display:ital,wght@0,600;0,700;1,600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Prata&display=swap" rel="stylesheet">
   <script>
     (function () {
       try {
         var t = localStorage.getItem('wonderDaily_theme');
         if (t === 'light' || t === 'dark') {
           document.documentElement.setAttribute('data-theme', t);
+        }
+        var f = localStorage.getItem('wonderDaily_font');
+        if (f === 'playfair' || f === 'cormorant' || f === 'noto-serif' || f === 'prata') {
+          document.documentElement.setAttribute('data-font', f);
         }
       } catch (e) {}
     })();
@@ -39,6 +43,18 @@
         </div>
 
         <div class="header-actions">
+          <button
+            type="button"
+            id="btn-font-switcher"
+            class="pill-btn font-pill"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="font-menu"
+            title="Chuyển nhanh 4 phương án phối font báo chí"
+          >
+            <span class="font-pill-glyph" aria-hidden="true">Aa</span>
+            <span>Kiểu chữ (4)</span>
+          </button>
           <button type="button" id="btn-open-sync" class="pill-btn sync-pill" title="Cài đặt &amp; Đồng bộ đa thiết bị">
             <span class="sync-dot" id="sync-dot" data-status="idle"></span>
             <span id="sync-status-label">Chưa đồng bộ</span>
@@ -325,6 +341,26 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- FLOATING FONT SWITCHER MENU -->
+  <div id="font-menu" class="popover-menu font-popover" role="menu" aria-label="Chọn bộ phối font báo chí" hidden>
+    <div class="font-popover-top">
+      <div class="popover-header font-popover-heading">
+        <span>Phối font báo chí</span>
+        <span id="font-active-index" class="font-active-index">1/4</span>
+      </div>
+      <button type="button" id="btn-close-font-menu" class="font-popover-close" aria-label="Đóng bảng chọn kiểu chữ">×</button>
+    </div>
+
+    <div class="font-specimen-box" aria-live="polite">
+      <div class="font-specimen-meta" id="font-specimen-meta">Playfair Display (600 / 700 / italic 600) + Be Vietnam Pro</div>
+      <p class="font-specimen-display">Khám phá thế giới — Những câu chuyện kỳ diệu, ệ, ữ, ộ &amp; Curiosities</p>
+      <p class="font-specimen-italic" id="font-specimen-italic">Nghiêng 600: Kỳ diệu, ệ, ữ, ộ &amp; Curiosities</p>
+      <p class="font-specimen-body">Thân bài: Khám phá thế giới — Những câu chuyện kỳ diệu, ệ, ữ, ộ &amp; Curiosities</p>
+    </div>
+
+    <div id="font-options-list" class="font-options-list"></div>
   </div>
 
   <!-- FLOATING GEMINI MENU -->

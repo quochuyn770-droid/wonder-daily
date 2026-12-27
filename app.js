@@ -15,8 +15,55 @@
     STATE: 'wonderDaily_state_v1',
     DECK: 'wonderDaily_dailyDeck_v1',
     SYNC: 'wonderDaily_syncConfig_v1',
-    THEME: 'wonderDaily_theme'
+    THEME: 'wonderDaily_theme',
+    FONT: 'wonderDaily_font'
   };
+
+  const DEFAULT_FONT_PRESET = 'playfair';
+  const FONT_PRESETS = [
+    {
+      id: 'playfair',
+      index: 1,
+      display: 'Playfair Display',
+      body: 'Be Vietnam Pro',
+      badge: 'Mặc định',
+      spec: 'Playfair Display (600 / 700 / italic 600) + Be Vietnam Pro (400–600)',
+      sub: 'Be Vietnam Pro · Cổ điển báo chí, đặt làm mặc định',
+      hasItalic: true
+    },
+    {
+      id: 'cormorant',
+      index: 2,
+      display: 'Cormorant Garamond',
+      body: 'Plus Jakarta Sans',
+      badge: 'Tiêu đề +10%',
+      spec: 'Cormorant Garamond (600 / 700 / italic 600 · +10%) + Plus Jakarta Sans (400–600)',
+      sub: 'Plus Jakarta Sans · Nét thanh, tăng cỡ tiêu đề ~10%',
+      hasItalic: true
+    },
+    {
+      id: 'noto-serif',
+      index: 3,
+      display: 'Noto Serif Display',
+      body: 'Inter',
+      badge: 'Đủ dấu Việt',
+      spec: 'Noto Serif Display (600 / 700 / italic 600) + Inter (400–600)',
+      sub: 'Inter · Tương phản sắc, thay Libre Bodoni để đủ dấu Việt',
+      hasItalic: true
+    },
+    {
+      id: 'prata',
+      index: 4,
+      display: 'Prata',
+      body: 'Be Vietnam Pro',
+      badge: 'Weight 400',
+      spec: 'Prata (400 chuẩn) + Be Vietnam Pro (400–600)',
+      sub: 'Be Vietnam Pro · Giữ đúng font-weight 400 cho tiêu đề',
+      hasItalic: false
+    }
+  ];
+
+  const FONT_PRESET_MAP = Object.fromEntries(FONT_PRESETS.map((p) => [p.id, p]));
 
   const VIBES = [
     { id: 'all', label: 'Tất cả chủ đề', color: '#800020' },
@@ -65,7 +112,8 @@
     explorePage: 1,
     vocabSearch: '',
     geminiTargetId: null,
-    vocabModalArticle: null
+    vocabModalArticle: null,
+    font: DEFAULT_FONT_PRESET
   };
 
   let syncTimer = null;
@@ -1705,6 +1753,8 @@
     const menu = document.getElementById('gemini-menu');
     if (!menu) return;
 
+    closeFontMenu();
+
     if (!menu.hidden && ui.geminiTargetId === articleId) {
       closeGeminiMenu();
       return;
@@ -1735,6 +1785,114 @@
     const menu = document.getElementById('gemini-menu');
     if (menu) menu.hidden = true;
     ui.geminiTargetId = null;
+  }
+
+  function renderFontOptions() {
+    const listEl = document.getElementById('font-options-list');
+    if (!listEl) return;
+
+    if (!listEl.children.length) {
+      listEl.innerHTML = FONT_PRESETS.map((preset) => `
+        <button
+          type="button"
+          class="font-option"
+          role="menuitemradio"
+          aria-checked="false"
+          data-font-id="${escapeHtml(preset.id)}"
+          data-preview-font="${escapeHtml(preset.id)}"
+        >
+          <span class="font-option-row">
+            <span class="font-option-title">${preset.index}. ${escapeHtml(preset.display)}</span>
+            <span class="font-option-badge">${escapeHtml(preset.badge)}</span>
+          </span>
+          <span class="font-option-sub">+ ${escapeHtml(preset.sub)}</span>
+        </button>
+      `).join('');
+    }
+
+    listEl.querySelectorAll('[data-font-id]').forEach((btn) => {
+      const preset = FONT_PRESET_MAP[btn.dataset.fontId];
+      if (!preset) return;
+      const isActive = ui.font === preset.id;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-checked', String(isActive));
+      const badgeEl = btn.querySelector('.font-option-badge');
+      if (badgeEl) badgeEl.textContent = isActive ? '✓ Đang dùng' : preset.badge;
+    });
+  }
+
+  function applyFontPreset(presetId, persist = true) {
+    const preset = FONT_PRESET_MAP[presetId] || FONT_PRESET_MAP[DEFAULT_FONT_PRESET];
+    ui.font = preset.id;
+    document.documentElement.setAttribute('data-font', preset.id);
+
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.FONT, preset.id);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const indexEl = document.getElementById('font-active-index');
+    const metaEl = document.getElementById('font-specimen-meta');
+    const italicEl = document.getElementById('font-specimen-italic');
+
+    if (indexEl) indexEl.textContent = `${preset.index}/${FONT_PRESETS.length}`;
+    if (metaEl) metaEl.textContent = preset.spec;
+    if (italicEl) italicEl.hidden = !preset.hasItalic;
+
+    renderFontOptions();
+  }
+
+  function positionFontMenu() {
+    const btn = document.getElementById('btn-font-switcher');
+    const menu = document.getElementById('font-menu');
+    if (!btn || !menu || menu.hidden) return;
+
+    const rect = btn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const margin = 12;
+
+    let left = rect.right - menuRect.width;
+    if (left < margin) left = margin;
+    if (left + menuRect.width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - menuRect.width - margin);
+    }
+
+    let top = rect.bottom + 8;
+    if (top + menuRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - menuRect.height - margin);
+    }
+
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+  }
+
+  function openFontMenu() {
+    const btn = document.getElementById('btn-font-switcher');
+    const menu = document.getElementById('font-menu');
+    if (!btn || !menu) return;
+
+    closeGeminiMenu();
+    renderFontOptions();
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    positionFontMenu();
+  }
+
+  function closeFontMenu() {
+    const btn = document.getElementById('btn-font-switcher');
+    const menu = document.getElementById('font-menu');
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleFontMenu() {
+    const menu = document.getElementById('font-menu');
+    if (!menu) return;
+    if (menu.hidden) openFontMenu();
+    else closeFontMenu();
   }
 
   function showToast(message, options = {}) {
@@ -1800,6 +1958,22 @@
     document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
       const current = document.documentElement.getAttribute('data-theme');
       applyTheme(current === 'light' ? 'dark' : 'light');
+    });
+
+    // Font switcher menu
+    document.getElementById('btn-font-switcher')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFontMenu();
+    });
+
+    document.getElementById('btn-close-font-menu')?.addEventListener('click', closeFontMenu);
+
+    document.getElementById('font-options-list')?.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-font-id]');
+      if (!opt) return;
+      e.stopPropagation();
+      applyFontPreset(opt.dataset.fontId, true);
+      positionFontMenu();
     });
 
     // Main Tabs
@@ -1947,16 +2121,23 @@
       triggerGeminiPrompt(ui.geminiTargetId, item.dataset.geminiMode);
     });
 
-    // Close Gemini popover on outside click or scroll
+    // Close popovers on outside click
     document.addEventListener('click', (e) => {
       const menu = document.getElementById('gemini-menu');
-      if (!menu || menu.hidden) return;
-      if (!menu.contains(e.target) && !e.target.closest('[data-action="gemini"]')) {
+      if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-action="gemini"]')) {
         closeGeminiMenu();
+      }
+
+      const fontMenu = document.getElementById('font-menu');
+      if (fontMenu && !fontMenu.hidden && !fontMenu.contains(e.target) && !e.target.closest('#btn-font-switcher')) {
+        closeFontMenu();
       }
     });
 
-    window.addEventListener('resize', closeGeminiMenu);
+    window.addEventListener('resize', () => {
+      closeGeminiMenu();
+      closeFontMenu();
+    });
 
     // Vocab toolbar actions
     document.getElementById('vocab-search-input')?.addEventListener('input', (e) => {
@@ -2124,6 +2305,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeGeminiMenu();
+        closeFontMenu();
         closeModal('vocab-modal');
         closeModal('sync-modal');
       }
@@ -2143,6 +2325,7 @@
 
   async function init() {
     applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+    applyFontPreset(document.documentElement.getAttribute('data-font') || DEFAULT_FONT_PRESET, false);
     bindEvents();
     refreshSyncStatusUi();
 

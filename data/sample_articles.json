@@ -1,0 +1,51 @@
+{
+  "updated_at": "2026-12-27T05:00:00Z",
+  "total": 3,
+  "articles": [
+    {
+      "id": "a1b2c3d4e5",
+      "title": "Why Do Human Fingers Wrinkle in Water?",
+      "url": "https://www.bbc.com/future/article/example-1",
+      "summary": "Far from being a passive side effect of absorbing water, pruney fingers are an active nervous-system response that may improve wet grip.",
+      "image": "",
+      "source_id": "bbc-future",
+      "source_name": "BBC Future",
+      "vibe": "everyday-wonder",
+      "level": "B2-C1",
+      "free": true,
+      "published_at": "2026-11-15",
+      "era": "recent",
+      "wonder_score": 88
+    },
+    {
+      "id": "f6g7h8i9j0",
+      "title": "The Hidden Engineering Behind Sidewalk Curb Cuts",
+      "url": "https://99percentinvisible.org/episode/example-2",
+      "summary": "How an everyday ramp at the corner of the street reshaped accessibility and universal design across modern cities.",
+      "image": "",
+      "source_id": "99pi",
+      "source_name": "99% Invisible",
+      "vibe": "everyday-wonder",
+      "level": "B2-C1",
+      "free": true,
+      "published_at": "2024-06-10",
+      "era": "mid",
+      "wonder_score": 92
+    },
+    {
+      "id": "k1l2m3n4o5",
+      "title": "Relativistic Baseball: What If You Pitched at 90% the Speed of Light?",
+      "url": "https://what-if.xkcd.com/1/",
+      "summary": "Applying serious astrophysics to an absurd question leads straight to nuclear fusion on the pitcher's mound.",
+      "image": "",
+      "source_id": "what-if",
+      "source_name": "What If? (xkcd)",
+      "vibe": "everyday-wonder",
+      "level": "B2-C1",
+      "free": true,
+      "published_at": "2012-07-10",
+      "era": "classic",
+      "wonder_score": 96
+    }
+  ]
+}

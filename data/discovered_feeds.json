@@ -1,0 +1,28 @@
+{
+  "99pi": {
+    "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://99percentinvisible.org/feed"
+    ],
+    "home_url": "https://99percentinvisible.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://99percentinvisible.org/sitemap_index.xml"
+    ]
+  },
+  "damn-interesting": {
+    "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.damninteresting.com/feeds/everything/",
+      "https://feeds.soundcloud.com/users/3574429-damn-interesting/tracks",
+      "https://www.damninteresting.com/feeds/damn-interesting-curio-cabinet/"
+    ],
+    "home_url": "https://www.damninteresting.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.damninteresting.com/sitemap.xml"
+    ]
+  }
+}

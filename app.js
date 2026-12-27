@@ -1,0 +1,2160 @@
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // CONSTANTS & CONFIG
+  // =========================================================================
+  const DATA_URL = './data/articles.json';
+  const FALLBACK_DATA_URL = './data/sample_articles.json';
+  const GIST_FILENAME = 'wonder-daily-state.json';
+  const DECK_SIZE = 6;
+  const EXPLORE_PAGE_SIZE = 18;
+  const SYNC_DEBOUNCE_MS = 2500;
+
+  const STORAGE_KEYS = {
+    STATE: 'wonderDaily_state_v1',
+    DECK: 'wonderDaily_dailyDeck_v1',
+    SYNC: 'wonderDaily_syncConfig_v1',
+    THEME: 'wonderDaily_theme'
+  };
+
+  const VIBES = [
+    { id: 'all', label: 'Tất cả chủ đề', color: '#800020' },
+    { id: 'everyday-wonder', label: 'Kỳ diệu đời thường', color: '#c45b3b' },
+    { id: 'cosmos-nature', label: 'Vũ trụ & Tự nhiên', color: '#39899b' },
+    { id: 'civilization-culture', label: 'Văn minh & Văn hóa', color: '#b5843c' },
+    { id: 'quick-spark', label: 'Tia chớp thú vị', color: '#cf4c5c' },
+    { id: 'deep-essays', label: 'Tiểu luận sâu sắc', color: '#a84472' },
+    { id: 'deep-science', label: 'Khoa học chuyên sâu', color: '#3f967f' }
+  ];
+
+  const VIBE_MAP = Object.fromEntries(VIBES.map((v) => [v.id, v]));
+
+  const ERA_LABELS = {
+    recent: 'Mới',
+    mid: 'Cận đại',
+    classic: 'Kinh điển'
+  };
+
+  const ERA_MODES = {
+    balanced: { label: 'Cân bằng (30/35/35)', quotas: { recent: 2, mid: 2, classic: 2 } },
+    classic: { label: 'Ưu tiên bài cũ kinh điển (15/35/50)', quotas: { recent: 1, mid: 2, classic: 3 } },
+    random: { label: '100% Ngẫu nhiên', quotas: null }
+  };
+
+  // =========================================================================
+  // RUNTIME STATE
+  // =========================================================================
+  let articles = [];
+  let articleById = new Map();
+  let catalogMeta = { updatedAt: null, isFallback: false };
+
+  let userState = loadUserState();
+  let syncConfig = loadSyncConfig();
+  let dailyDeckCache = loadDailyDeckCache();
+
+  let ui = {
+    tab: 'today',
+    vibe: 'all',
+    level: 'all',
+    freeOnly: userState.prefs?.freeOnly !== false,
+    search: '',
+    eraMode: ERA_MODES[userState.prefs?.eraMode] ? userState.prefs.eraMode : 'balanced',
+    exploreSort: 'newest',
+    exploreShowRead: true,
+    explorePage: 1,
+    vocabSearch: '',
+    geminiTargetId: null,
+    vocabModalArticle: null
+  };
+
+  let syncTimer = null;
+  let isSyncing = false;
+  let pendingResync = false;
+  let searchDebounceTimer = null;
+
+  // =========================================================================
+  // CRYPTO RANDOM & WEIGHTED SAMPLING
+  // =========================================================================
+  function cryptoRandomFloat() {
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      return buf[0] / 4294967296;
+    }
+    return Math.random();
+  }
+
+  function cryptoRandomInt(max) {
+    if (max <= 1) return 0;
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const limit = Math.floor(4294967296 / max) * max;
+      const buf = new Uint32Array(1);
+      let val = 0;
+      do {
+        window.crypto.getRandomValues(buf);
+        val = buf[0];
+      } while (val >= limit);
+      return val % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+
+  function cryptoShuffle(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = cryptoRandomInt(i + 1);
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function getArticleWeight(article) {
+    const vEntry = userState.taste.vibes[article.vibe];
+    const sEntry = userState.taste.sources[article.source_id];
+    const vibeBias = vEntry ? Number(vEntry.weight || 0) : 0;
+    const sourceBias = sEntry ? Number(sEntry.weight || 0) : 0;
+    const wonderBonus = ((Number(article.wonder_score) || 75) - 70) / 250; // subtle -0.1..+0.12
+    const weight = 1 + vibeBias + sourceBias + wonderBonus;
+    return Math.max(0.2, Math.min(2.8, weight));
+  }
+
+  function weightedPickOne(candidates) {
+    if (!candidates.length) return null;
+    if (candidates.length === 1) return candidates[0];
+    let total = 0;
+    const weights = new Array(candidates.length);
+    for (let i = 0; i < candidates.length; i++) {
+      const w = getArticleWeight(candidates[i]);
+      weights[i] = w;
+      total += w;
+    }
+    let r = cryptoRandomFloat() * total;
+    for (let i = 0; i < candidates.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return candidates[i];
+    }
+    return candidates[candidates.length - 1];
+  }
+
+  // =========================================================================
+  // DATE & STREAK HELPERS (LOCAL TIME)
+  // =========================================================================
+  function getLocalDateKey(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function shiftDateKey(dateKey, deltaDays) {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return getLocalDateKey(dt);
+  }
+
+  function formatDisplayDate(isoOrDate) {
+    if (!isoOrDate) return 'Không rõ';
+    const dt = new Date(isoOrDate);
+    if (Number.isNaN(dt.getTime())) return String(isoOrDate);
+    return dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  function formatTimeHHMM(ts) {
+    if (!ts) return '';
+    const dt = new Date(ts);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function computeStreakFromDates(readDates, fallbackStreak) {
+    const unique = Array.from(new Set((readDates || []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+    const today = getLocalDateKey();
+    const yesterday = shiftDateKey(today, -1);
+
+    let longest = 0;
+    let run = 0;
+    let prev = null;
+
+    for (const d of unique) {
+      if (prev && shiftDateKey(prev, 1) === d) {
+        run += 1;
+      } else {
+        run = 1;
+      }
+      if (run > longest) longest = run;
+      prev = d;
+    }
+
+    const lastDate = unique.length ? unique[unique.length - 1] : (fallbackStreak?.lastReadDate || null);
+    let current = 0;
+
+    if (unique.length) {
+      if (lastDate === today || lastDate === yesterday) {
+        current = 1;
+        let cursor = lastDate;
+        const dateSet = new Set(unique);
+        while (dateSet.has(shiftDateKey(cursor, -1))) {
+          cursor = shiftDateKey(cursor, -1);
+          current += 1;
+        }
+      }
+    } else if (fallbackStreak && (fallbackStreak.lastReadDate === today || fallbackStreak.lastReadDate === yesterday)) {
+      current = Number(fallbackStreak.current) || 0;
+    }
+
+    return {
+      current,
+      longest: Math.max(longest, Number(fallbackStreak?.longest) || 0, current),
+      lastReadDate: lastDate,
+      readDates: unique
+    };
+  }
+
+  function recordReadingActivityToday() {
+    const today = getLocalDateKey();
+    const set = new Set(userState.streak.readDates || []);
+    set.add(today);
+    userState.streak = computeStreakFromDates(Array.from(set), userState.streak);
+  }
+
+  // =========================================================================
+  // STATE PERSISTENCE & LOSSLESS MERGE
+  // =========================================================================
+  function createDefaultUserState() {
+    return {
+      version: 1,
+      updatedAt: 0,
+      readIds: {},
+      hiddenIds: {},
+      bookmarks: {},
+      likedIds: {},
+      vocab: [],
+      removed: {
+        readIds: {},
+        hiddenIds: {},
+        bookmarks: {},
+        likedIds: {},
+        vocab: {}
+      },
+      taste: {
+        vibes: {},
+        sources: {}
+      },
+      streak: {
+        current: 0,
+        longest: 0,
+        lastReadDate: null,
+        readDates: []
+      },
+      prefs: {
+        eraMode: 'balanced',
+        freeOnly: true
+      }
+    };
+  }
+
+  function normalizeIdMap(input) {
+    const out = {};
+    if (!input) return out;
+    if (Array.isArray(input)) {
+      const now = Date.now();
+      for (const id of input) {
+        if (typeof id === 'string' && id) out[id] = now;
+      }
+      return out;
+    }
+    if (typeof input === 'object') {
+      for (const [k, v] of Object.entries(input)) {
+        if (!k) continue;
+        out[k] = typeof v === 'number' && Number.isFinite(v) ? v : Date.now();
+      }
+    }
+    return out;
+  }
+
+  function normalizeTasteMap(input) {
+    const out = {};
+    if (!input || typeof input !== 'object') return out;
+    for (const [k, v] of Object.entries(input)) {
+      if (!k) continue;
+      if (typeof v === 'number') {
+        out[k] = { weight: v, updatedAt: 0 };
+      } else if (v && typeof v === 'object') {
+        out[k] = {
+          weight: Number(v.weight) || 0,
+          updatedAt: Number(v.updatedAt) || 0
+        };
+      }
+    }
+    return out;
+  }
+
+  function normalizeVocabItem(item) {
+    if (!item || typeof item !== 'object') return null;
+    const term = String(item.term || '').trim();
+    if (!term) return null;
+    const createdAt = item.created_at || new Date().toISOString();
+    const parsedCreated = Date.parse(createdAt);
+    const updatedAt = Number(item.updatedAt) || (Number.isFinite(parsedCreated) ? parsedCreated : Date.now());
+    return {
+      id: String(item.id || `v_${updatedAt}_${cryptoRandomInt(1e6)}`),
+      term,
+      context: String(item.context || '').trim(),
+      note: String(item.note || '').trim(),
+      article_id: String(item.article_id || ''),
+      article_title: String(item.article_title || ''),
+      article_url: String(item.article_url || ''),
+      created_at: createdAt,
+      updatedAt
+    };
+  }
+
+  function normalizeUserState(raw) {
+    const base = createDefaultUserState();
+    if (!raw || typeof raw !== 'object') return base;
+
+    base.updatedAt = Number(raw.updatedAt) || 0;
+    base.readIds = normalizeIdMap(raw.readIds);
+    base.hiddenIds = normalizeIdMap(raw.hiddenIds);
+    base.bookmarks = normalizeIdMap(raw.bookmarks);
+    base.likedIds = normalizeIdMap(raw.likedIds);
+
+    if (Array.isArray(raw.vocab)) {
+      base.vocab = raw.vocab.map(normalizeVocabItem).filter(Boolean);
+    }
+
+    if (raw.removed && typeof raw.removed === 'object') {
+      base.removed.readIds = normalizeIdMap(raw.removed.readIds);
+      base.removed.hiddenIds = normalizeIdMap(raw.removed.hiddenIds);
+      base.removed.bookmarks = normalizeIdMap(raw.removed.bookmarks);
+      base.removed.likedIds = normalizeIdMap(raw.removed.likedIds);
+      base.removed.vocab = normalizeIdMap(raw.removed.vocab);
+    }
+
+    if (raw.taste && typeof raw.taste === 'object') {
+      base.taste.vibes = normalizeTasteMap(raw.taste.vibes);
+      base.taste.sources = normalizeTasteMap(raw.taste.sources);
+    }
+
+    if (raw.streak && typeof raw.streak === 'object') {
+      base.streak = computeStreakFromDates(raw.streak.readDates, raw.streak);
+    }
+
+    if (raw.prefs && typeof raw.prefs === 'object') {
+      base.prefs.eraMode = ERA_MODES[raw.prefs.eraMode] ? raw.prefs.eraMode : 'balanced';
+      base.prefs.freeOnly = raw.prefs.freeOnly !== false;
+    }
+
+    return base;
+  }
+
+  function mergeTimestampMaps(localMap, remoteMap, localRemoved, remoteRemoved, respectRemovals) {
+    const mergedRemoved = {};
+    if (respectRemovals) {
+      for (const [k, ts] of Object.entries(localRemoved || {})) mergedRemoved[k] = ts;
+      for (const [k, ts] of Object.entries(remoteRemoved || {})) {
+        if (!mergedRemoved[k] || ts > mergedRemoved[k]) mergedRemoved[k] = ts;
+      }
+    }
+
+    const merged = {};
+    const allKeys = new Set([...Object.keys(localMap || {}), ...Object.keys(remoteMap || {})]);
+    for (const k of allKeys) {
+      const a = localMap?.[k] || 0;
+      const b = remoteMap?.[k] || 0;
+      const latest = Math.max(a, b);
+      if (respectRemovals && mergedRemoved[k] && mergedRemoved[k] > latest) {
+        continue;
+      }
+      merged[k] = latest;
+    }
+    return { merged, mergedRemoved };
+  }
+
+  function mergeVocabLists(localList, remoteList, localRemoved, remoteRemoved, respectRemovals) {
+    const mergedRemoved = {};
+    if (respectRemovals) {
+      for (const [k, ts] of Object.entries(localRemoved || {})) mergedRemoved[k] = ts;
+      for (const [k, ts] of Object.entries(remoteRemoved || {})) {
+        if (!mergedRemoved[k] || ts > mergedRemoved[k]) mergedRemoved[k] = ts;
+      }
+    }
+
+    const byKey = new Map();
+    const byId = new Map();
+    const combined = [...(localList || []), ...(remoteList || [])];
+
+    for (const raw of combined) {
+      const item = normalizeVocabItem(raw);
+      if (!item) continue;
+      const termKey = item.term.toLowerCase();
+
+      if (respectRemovals) {
+        const rmTs = Math.max(mergedRemoved[item.id] || 0, mergedRemoved[termKey] || 0);
+        if (rmTs > item.updatedAt) continue;
+      }
+
+      const existing = byId.get(item.id) || byKey.get(termKey);
+      if (!existing) {
+        byId.set(item.id, item);
+        byKey.set(termKey, item);
+      } else if (item.updatedAt >= existing.updatedAt) {
+        byId.delete(existing.id);
+        byKey.delete(existing.term.toLowerCase());
+        byId.set(item.id, item);
+        byKey.set(termKey, item);
+      }
+    }
+
+    return {
+      merged: Array.from(new Set(byKey.values())).sort((a, b) => b.updatedAt - a.updatedAt),
+      mergedRemoved
+    };
+  }
+
+  function mergeTasteMaps(localTaste, remoteTaste) {
+    const merged = {};
+    const keys = new Set([...Object.keys(localTaste || {}), ...Object.keys(remoteTaste || {})]);
+    for (const k of keys) {
+      const a = localTaste?.[k];
+      const b = remoteTaste?.[k];
+      if (!a) {
+        merged[k] = { ...b };
+      } else if (!b) {
+        merged[k] = { ...a };
+      } else {
+        merged[k] = (b.updatedAt || 0) > (a.updatedAt || 0) ? { ...b } : { ...a };
+      }
+    }
+    return merged;
+  }
+
+  function mergeStates(localRaw, remoteRaw, options = { respectRemovals: true }) {
+    const local = normalizeUserState(localRaw);
+    const remote = normalizeUserState(remoteRaw);
+    const respect = Boolean(options.respectRemovals);
+
+    const readRes = mergeTimestampMaps(local.readIds, remote.readIds, local.removed.readIds, remote.removed.readIds, respect);
+    const hiddenRes = mergeTimestampMaps(local.hiddenIds, remote.hiddenIds, local.removed.hiddenIds, remote.removed.hiddenIds, respect);
+    const bmRes = mergeTimestampMaps(local.bookmarks, remote.bookmarks, local.removed.bookmarks, remote.removed.bookmarks, respect);
+    const likeRes = mergeTimestampMaps(local.likedIds, remote.likedIds, local.removed.likedIds, remote.removed.likedIds, respect);
+    const vocabRes = mergeVocabLists(local.vocab, remote.vocab, local.removed.vocab, remote.removed.vocab, respect);
+
+    const mergedReadDates = Array.from(new Set([
+      ...(local.streak.readDates || []),
+      ...(remote.streak.readDates || [])
+    ]));
+
+    const latestLastRead = [local.streak.lastReadDate, remote.streak.lastReadDate]
+      .filter(Boolean)
+      .sort()
+      .pop() || null;
+
+    const mergedStreak = computeStreakFromDates(mergedReadDates, {
+      current: Math.max(local.streak.current || 0, remote.streak.current || 0),
+      longest: Math.max(local.streak.longest || 0, remote.streak.longest || 0),
+      lastReadDate: latestLastRead
+    });
+
+    const newerPrefs = remote.updatedAt > local.updatedAt ? remote.prefs : local.prefs;
+
+    return {
+      version: 1,
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt, Date.now()),
+      readIds: readRes.merged,
+      hiddenIds: hiddenRes.merged,
+      bookmarks: bmRes.merged,
+      likedIds: likeRes.merged,
+      vocab: vocabRes.merged,
+      removed: {
+        readIds: readRes.mergedRemoved,
+        hiddenIds: hiddenRes.mergedRemoved,
+        bookmarks: bmRes.mergedRemoved,
+        likedIds: likeRes.mergedRemoved,
+        vocab: vocabRes.mergedRemoved
+      },
+      taste: {
+        vibes: mergeTasteMaps(local.taste.vibes, remote.taste.vibes),
+        sources: mergeTasteMaps(local.taste.sources, remote.taste.sources)
+      },
+      streak: mergedStreak,
+      prefs: {
+        eraMode: ERA_MODES[newerPrefs.eraMode] ? newerPrefs.eraMode : 'balanced',
+        freeOnly: newerPrefs.freeOnly !== false
+      }
+    };
+  }
+
+  function loadUserState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.STATE);
+      if (!raw) return createDefaultUserState();
+      return normalizeUserState(JSON.parse(raw));
+    } catch {
+      return createDefaultUserState();
+    }
+  }
+
+  function saveUserState(triggerSync = true) {
+    userState.updatedAt = Date.now();
+    try {
+      localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(userState));
+    } catch {
+      // Ignore storage quota errors gracefully
+    }
+    if (triggerSync) scheduleAutoSync();
+  }
+
+  function loadSyncConfig() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SYNC);
+      if (!raw) return { token: '', gistId: '', lastSyncAt: null };
+      const parsed = JSON.parse(raw);
+      return {
+        token: String(parsed.token || ''),
+        gistId: String(parsed.gistId || ''),
+        lastSyncAt: parsed.lastSyncAt || null
+      };
+    } catch {
+      return { token: '', gistId: '', lastSyncAt: null };
+    }
+  }
+
+  function saveSyncConfig() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.SYNC, JSON.stringify(syncConfig));
+    } catch {
+      // Ignore
+    }
+  }
+
+  function loadDailyDeckCache() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.DECK);
+      if (!raw) return { date: getLocalDateKey(), decks: {} };
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.date !== getLocalDateKey() || typeof parsed.decks !== 'object') {
+        return { date: getLocalDateKey(), decks: {} };
+      }
+      return parsed;
+    } catch {
+      return { date: getLocalDateKey(), decks: {} };
+    }
+  }
+
+  function saveDailyDeckCache() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DECK, JSON.stringify(dailyDeckCache));
+    } catch {
+      // Ignore
+    }
+  }
+
+  // =========================================================================
+  // CATALOG LOADING & NORMALIZATION
+  // =========================================================================
+  function inferEra(publishedAt) {
+    const year = extractYear(publishedAt);
+    if (!year) return 'mid';
+    const currentYear = new Date().getFullYear();
+    const age = currentYear - year;
+    if (age <= 1) return 'recent';
+    if (age <= 4) return 'mid';
+    return 'classic';
+  }
+
+  function extractYear(publishedAt) {
+    if (!publishedAt) return null;
+    const match = String(publishedAt).match(/\b(19|20)\d{2}\b/);
+    return match ? Number(match[0]) : null;
+  }
+
+  function normalizeArticle(raw, idx) {
+    if (!raw || typeof raw !== 'object') return null;
+    const title = String(raw.title || '').trim();
+    const url = safeHttpUrl(raw.url);
+    if (!title || !url) return null;
+
+    const id = String(raw.id || `art_${idx}_${url}`);
+    const sourceId = String(raw.source_id || 'unknown');
+    const sourceName = String(raw.source_name || sourceId);
+    const vibe = VIBE_MAP[raw.vibe] ? raw.vibe : 'everyday-wonder';
+    const level = ['B1-B2', 'B2-C1', 'C1-C2'].includes(raw.level) ? raw.level : 'B2-C1';
+    const publishedAt = String(raw.published_at || '');
+    const era = ERA_LABELS[raw.era] ? raw.era : inferEra(publishedAt);
+    const summary = String(raw.summary || '').trim();
+    const image = safeHttpUrl(raw.image);
+
+    return {
+      id,
+      title,
+      url,
+      summary,
+      image,
+      source_id: sourceId,
+      source_name: sourceName,
+      vibe,
+      level,
+      free: raw.free !== false,
+      published_at: publishedAt,
+      era,
+      wonder_score: Number(raw.wonder_score) || 75,
+      _year: extractYear(publishedAt),
+      _time: Date.parse(publishedAt) || 0,
+      _search: `${title} ${summary} ${sourceName} ${sourceId}`.toLowerCase()
+    };
+  }
+
+  async function loadCatalog() {
+    let payload = null;
+    let usedFallback = false;
+
+    try {
+      const res = await fetch(DATA_URL, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const list = Array.isArray(json) ? json : json?.articles;
+      if (!Array.isArray(list) || !list.length) throw new Error('Empty articles');
+      payload = json;
+    } catch {
+      usedFallback = true;
+      try {
+        const res = await fetch(FALLBACK_DATA_URL, { cache: 'no-cache' });
+        if (res.ok) payload = await res.json();
+      } catch {
+        payload = { updated_at: null, articles: [] };
+      }
+    }
+
+    const rawList = Array.isArray(payload) ? payload : (payload?.articles || []);
+    articles = rawList.map(normalizeArticle).filter(Boolean);
+    articleById = new Map(articles.map((a) => [a.id, a]));
+    catalogMeta = {
+      updatedAt: Array.isArray(payload) ? null : (payload?.updated_at || null),
+      isFallback: usedFallback
+    };
+  }
+
+  // =========================================================================
+  // FILTERING & DAILY DECK ALGORITHM
+  // =========================================================================
+  function getFilteredArticles({ includeRead = true, includeHidden = false, ignoreSearch = false } = {}) {
+    const q = ignoreSearch ? '' : ui.search.trim().toLowerCase();
+    return articles.filter((a) => {
+      if (!includeHidden && userState.hiddenIds[a.id]) return false;
+      if (!includeRead && userState.readIds[a.id]) return false;
+      if (ui.freeOnly && !a.free) return false;
+      if (ui.vibe !== 'all' && a.vibe !== ui.vibe) return false;
+      if (ui.level !== 'all' && a.level !== ui.level) return false;
+      if (q && !a._search.includes(q)) return false;
+      return true;
+    });
+  }
+
+  function getDeckCacheKey() {
+    return `${ui.eraMode}|${ui.vibe}|${ui.level}|${ui.freeOnly ? 'free' : 'all'}`;
+  }
+
+  function buildDailyDeck(eligiblePool, eraMode) {
+    const modeConfig = ERA_MODES[eraMode] || ERA_MODES.balanced;
+    const picked = [];
+    const pickedIds = new Set();
+    const usedSources = new Set();
+
+    const pickFromPool = (pool, count, uniqueSource) => {
+      let remaining = pool.filter((a) => !pickedIds.has(a.id) && (!uniqueSource || !usedSources.has(a.source_id)));
+      for (let i = 0; i < count && remaining.length > 0; i++) {
+        const chosen = weightedPickOne(remaining);
+        if (!chosen) break;
+        picked.push(chosen);
+        pickedIds.add(chosen.id);
+        usedSources.add(chosen.source_id);
+        remaining = remaining.filter((a) => a.id !== chosen.id && (!uniqueSource || a.source_id !== chosen.source_id));
+      }
+    };
+
+    if (modeConfig.quotas) {
+      // Pass 1: Fill exact era quotas with unique sources
+      const eraOrder = cryptoShuffle(['recent', 'mid', 'classic']);
+      for (const era of eraOrder) {
+        const quota = modeConfig.quotas[era] || 0;
+        if (quota > 0) {
+          const eraPool = eligiblePool.filter((a) => a.era === era);
+          pickFromPool(eraPool, quota, true);
+        }
+      }
+      // Pass 2: Auto-backfill shortfall from other eras, keeping unique sources
+      if (picked.length < DECK_SIZE) {
+        pickFromPool(eligiblePool, DECK_SIZE - picked.length, true);
+      }
+    } else {
+      // 100% random mode: unique sources first
+      pickFromPool(eligiblePool, DECK_SIZE, true);
+    }
+
+    // Pass 3: Only allow duplicate source_id if distinct available sources < 6
+    if (picked.length < DECK_SIZE) {
+      pickFromPool(eligiblePool, DECK_SIZE - picked.length, false);
+    }
+
+    return cryptoShuffle(picked).map((a) => a.id);
+  }
+
+  function getOrCreateDailyDeck(forceReroll = false) {
+    const today = getLocalDateKey();
+    if (dailyDeckCache.date !== today) {
+      dailyDeckCache = { date: today, decks: {} };
+    }
+
+    const key = getDeckCacheKey();
+    const eligible = getFilteredArticles({ includeRead: false, includeHidden: false, ignoreSearch: true });
+
+    let ids = !forceReroll && Array.isArray(dailyDeckCache.decks[key])
+      ? dailyDeckCache.decks[key].filter((id) => articleById.has(id) && !userState.hiddenIds[id])
+      : null;
+
+    if (!ids || (ids.length === 0 && eligible.length > 0)) {
+      ids = buildDailyDeck(eligible, ui.eraMode);
+      dailyDeckCache.decks[key] = ids;
+      saveDailyDeckCache();
+    }
+
+    return ids.map((id) => articleById.get(id)).filter(Boolean);
+  }
+
+  function replaceHiddenInCurrentDeck(hiddenId) {
+    const today = getLocalDateKey();
+    if (dailyDeckCache.date !== today) return;
+    const key = getDeckCacheKey();
+    const currentIds = dailyDeckCache.decks[key];
+    if (!Array.isArray(currentIds) || !currentIds.includes(hiddenId)) return;
+
+    const remainingIds = currentIds.filter((id) => id !== hiddenId && !userState.hiddenIds[id]);
+    const existingSet = new Set(remainingIds);
+    const usedSources = new Set(remainingIds.map((id) => articleById.get(id)?.source_id).filter(Boolean));
+
+    const eligible = getFilteredArticles({ includeRead: false, includeHidden: false, ignoreSearch: true })
+      .filter((a) => !existingSet.has(a.id));
+
+    let pool = eligible.filter((a) => !usedSources.has(a.source_id));
+    if (!pool.length) pool = eligible;
+
+    const replacement = weightedPickOne(pool);
+    if (replacement) remainingIds.push(replacement.id);
+
+    dailyDeckCache.decks[key] = remainingIds;
+    saveDailyDeckCache();
+  }
+
+  // =========================================================================
+  // USER ACTIONS (READ, BOOKMARK, TASTE, HIDE, VOCAB)
+  // =========================================================================
+  function adjustTasteWeight(bucket, key, delta, minVal, maxVal) {
+    if (!key) return;
+    const map = userState.taste[bucket];
+    const current = map[key] ? Number(map[key].weight || 0) : 0;
+    const next = Math.max(minVal, Math.min(maxVal, Math.round((current + delta) * 100) / 100));
+    map[key] = { weight: next, updatedAt: Date.now() };
+  }
+
+  function toggleRead(articleId) {
+    const now = Date.now();
+    if (userState.readIds[articleId]) {
+      delete userState.readIds[articleId];
+      userState.removed.readIds[articleId] = now;
+      showToast('Đã bỏ đánh dấu đã đọc');
+    } else {
+      userState.readIds[articleId] = now;
+      delete userState.removed.readIds[articleId];
+      recordReadingActivityToday();
+      showToast('Đã đánh dấu đã đọc ✓');
+    }
+    saveUserState(true);
+    renderAll();
+  }
+
+  function toggleBookmark(articleId) {
+    const now = Date.now();
+    if (userState.bookmarks[articleId]) {
+      delete userState.bookmarks[articleId];
+      userState.removed.bookmarks[articleId] = now;
+      showToast('Đã xóa khỏi mục Đã lưu');
+    } else {
+      userState.bookmarks[articleId] = now;
+      delete userState.removed.bookmarks[articleId];
+      showToast('Đã lưu bài viết');
+    }
+    saveUserState(true);
+    renderAll();
+  }
+
+  function toggleLike(articleId) {
+    const article = articleById.get(articleId);
+    if (!article) return;
+    const now = Date.now();
+
+    if (userState.likedIds[articleId]) {
+      delete userState.likedIds[articleId];
+      userState.removed.likedIds[articleId] = now;
+      adjustTasteWeight('vibes', article.vibe, -0.15, -0.6, 1.2);
+      adjustTasteWeight('sources', article.source_id, -0.25, -0.7, 1.5);
+      showToast('Đã hoàn tác ưu tiên gu đọc');
+    } else {
+      userState.likedIds[articleId] = now;
+      delete userState.removed.likedIds[articleId];
+      adjustTasteWeight('vibes', article.vibe, 0.15, -0.6, 1.2);
+      adjustTasteWeight('sources', article.source_id, 0.25, -0.7, 1.5);
+      showToast(`Đã tăng nhẹ ưu tiên cho ${article.source_name}`);
+    }
+    saveUserState(true);
+    renderAll();
+  }
+
+  function hideArticle(articleId) {
+    const article = articleById.get(articleId);
+    if (!article) return;
+    const now = Date.now();
+    const prevDeck = dailyDeckCache.decks[getDeckCacheKey()] ? dailyDeckCache.decks[getDeckCacheKey()].slice() : null;
+
+    userState.hiddenIds[articleId] = now;
+    delete userState.removed.hiddenIds[articleId];
+    adjustTasteWeight('vibes', article.vibe, -0.08, -0.6, 1.2);
+    adjustTasteWeight('sources', article.source_id, -0.2, -0.7, 1.5);
+
+    replaceHiddenInCurrentDeck(articleId);
+    saveUserState(true);
+    renderAll();
+
+    showToast('Đã ẩn bài viết này', {
+      actionLabel: 'Hoàn tác',
+      onAction: () => {
+        delete userState.hiddenIds[articleId];
+        userState.removed.hiddenIds[articleId] = Date.now();
+        adjustTasteWeight('vibes', article.vibe, 0.08, -0.6, 1.2);
+        adjustTasteWeight('sources', article.source_id, 0.2, -0.7, 1.5);
+        if (prevDeck) {
+          dailyDeckCache.decks[getDeckCacheKey()] = prevDeck;
+          saveDailyDeckCache();
+        }
+        saveUserState(true);
+        renderAll();
+      }
+    });
+  }
+
+  function deleteVocab(vocabId) {
+    const idx = userState.vocab.findIndex((v) => v.id === vocabId);
+    if (idx === -1) return;
+    const removedItem = userState.vocab[idx];
+    const now = Date.now();
+
+    userState.vocab.splice(idx, 1);
+    userState.removed.vocab[removedItem.id] = now;
+    userState.removed.vocab[removedItem.term.toLowerCase()] = now;
+    saveUserState(true);
+    renderAll();
+
+    showToast(`Đã xóa "${removedItem.term}"`, {
+      actionLabel: 'Hoàn tác',
+      onAction: () => {
+        delete userState.removed.vocab[removedItem.id];
+        delete userState.removed.vocab[removedItem.term.toLowerCase()];
+        removedItem.updatedAt = Date.now();
+        userState.vocab.unshift(removedItem);
+        saveUserState(true);
+        renderAll();
+      }
+    });
+  }
+
+  // =========================================================================
+  // GEMINI 1-CLICK PROMPTS & CLIPBOARD
+  // =========================================================================
+  function buildGeminiPrompt(article, mode) {
+    if (mode === 'vocab') {
+      return [
+        'Hãy đọc bài báo tiếng Anh sau và giúp mình học từ vựng & diễn đạt nâng cao:',
+        `- Tiêu đề: ${article.title}`,
+        `- Nguồn: ${article.source_name}`,
+        `- Đường dẫn: ${article.url}`,
+        '',
+        'Yêu cầu:',
+        '1. Trích xuất 8–12 từ vựng trình độ C1–C2, collocations và idioms đắt giá nhất trong bài.',
+        '2. Với mỗi mục trình bày rõ: từ/cụm từ, loại từ & phiên âm, nghĩa tiếng Việt sát ngữ cảnh, và câu ngữ cảnh gốc trong bài.',
+        '3. Kèm sẵn 2 link tra phát âm 1 chạm cho từng từ/cụm từ (dùng link search để không lỗi 404):',
+        '   - Cambridge: https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q=<tu_da_encode>',
+        '   - Oxford Learner\'s: https://www.oxfordlearnersdictionaries.com/search/english/?q=<tu_da_encode>',
+        '4. Chọn thêm 2–3 cấu trúc câu báo chí/học thuật hay để mình áp dụng khi viết và nói.'
+      ].join('\n');
+    }
+
+    return [
+      'Hãy đọc bài báo tiếng Anh sau và giải thích thật dễ hiểu, sâu sắc bằng tiếng Việt:',
+      `- Tiêu đề: ${article.title}`,
+      `- Nguồn: ${article.source_name}`,
+      `- Đường dẫn: ${article.url}`,
+      '',
+      'Yêu cầu:',
+      '1. Tóm tắt cốt lõi bài viết trong 3–5 ý sắc nét, làm nổi bật điểm thú vị khiến người đọc phải "ồ wow".',
+      '2. Giải thích dễ hiểu các khái niệm khó (nếu có) bằng ví dụ gần gũi đời thường.',
+      '3. Mở rộng thêm bối cảnh lịch sử/khoa học liên quan và 1–2 góc nhìn đáng suy ngẫm xoay quanh bài báo.'
+    ].join('\n');
+  }
+
+  function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
+  async function copyToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return fallbackCopyText(text);
+      }
+    }
+    return fallbackCopyText(text);
+  }
+
+  async function triggerGeminiPrompt(articleId, mode) {
+    const article = articleById.get(articleId);
+    closeGeminiMenu();
+    if (!article) return;
+
+    const prompt = buildGeminiPrompt(article, mode);
+    await copyToClipboard(prompt);
+
+    const win = window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    if (win) {
+      showToast('Đã copy lệnh — chỉ cần dán vào Gemini');
+    } else {
+      showToast('Đã copy lệnh — chỉ cần dán vào Gemini', {
+        actionLabel: 'Mở Gemini ↗',
+        href: 'https://gemini.google.com/app'
+      });
+    }
+  }
+
+  // =========================================================================
+  // VOCAB EXPORT (.TXT & .CSV WITH UTF-8 BOM)
+  // =========================================================================
+  function getDictUrls(term) {
+    const q = encodeURIComponent(term.trim());
+    return {
+      cambridge: `https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q=${q}`,
+      oxford: `https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}`
+    };
+  }
+
+  function downloadBlob(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportVocabTxt() {
+    if (!userState.vocab.length) {
+      showToast('Sổ từ vựng đang trống');
+      return;
+    }
+    const lines = [
+      `WONDER DAILY — SỔ TỪ VỰNG (${userState.vocab.length} mục)`,
+      `Xuất ngày: ${getLocalDateKey()}`,
+      '============================================================',
+      ''
+    ];
+    for (const item of userState.vocab) {
+      const dicts = getDictUrls(item.term);
+      lines.push(`• ${item.term}`);
+      if (item.note) lines.push(`  Nghĩa: ${item.note}`);
+      if (item.context) lines.push(`  Ngữ cảnh: "${item.context}"`);
+      if (item.article_title) lines.push(`  Bài báo: ${item.article_title} (${item.article_url})`);
+      lines.push(`  Cambridge: ${dicts.cambridge}`);
+      lines.push(`  Oxford: ${dicts.oxford}`);
+      lines.push('');
+    }
+    downloadBlob(lines.join('\n'), `wonder-daily-vocab-${getLocalDateKey()}.txt`, 'text/plain;charset=utf-8');
+    showToast('Đã xuất sổ từ vựng (.txt)');
+  }
+
+  function csvEscape(val) {
+    const s = String(val ?? '');
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  function exportVocabCsv() {
+    if (!userState.vocab.length) {
+      showToast('Sổ từ vựng đang trống');
+      return;
+    }
+    const header = ['Term', 'Note', 'Context', 'Article Title', 'Article URL', 'Created At', 'Cambridge', 'Oxford'];
+    const rows = [header.map(csvEscape).join(',')];
+
+    for (const item of userState.vocab) {
+      const dicts = getDictUrls(item.term);
+      rows.push([
+        item.term,
+        item.note,
+        item.context,
+        item.article_title,
+        item.article_url,
+        item.created_at,
+        dicts.cambridge,
+        dicts.oxford
+      ].map(csvEscape).join(','));
+    }
+
+    const csvWithBom = '\uFEFF' + rows.join('\r\n');
+    downloadBlob(csvWithBom, `wonder-daily-vocab-${getLocalDateKey()}.csv`, 'text/csv;charset=utf-8');
+    showToast('Đã xuất sổ từ vựng (.csv chuẩn UTF-8 Excel)');
+  }
+
+  // =========================================================================
+  // GITHUB GIST SYNC & JSON BACKUP
+  // =========================================================================
+  function setSyncStatus(status, label, modalMessage = null, modalKind = '') {
+    const dot = document.getElementById('sync-dot');
+    const lbl = document.getElementById('sync-status-label');
+    if (dot) dot.dataset.status = status;
+    if (lbl) lbl.textContent = label;
+
+    if (modalMessage !== null) {
+      const box = document.getElementById('sync-modal-status');
+      if (box) {
+        box.textContent = modalMessage;
+        box.classList.remove('is-ok', 'is-error');
+        if (modalKind) box.classList.add(modalKind);
+      }
+    }
+  }
+
+  function refreshSyncStatusUi() {
+    const disconnectBtn = document.getElementById('btn-disconnect-sync');
+    const copyBtn = document.getElementById('btn-copy-gist-id');
+    if (disconnectBtn) disconnectBtn.hidden = !(syncConfig.token && syncConfig.gistId);
+    if (copyBtn) copyBtn.disabled = !syncConfig.gistId;
+
+    if (!syncConfig.token || !syncConfig.gistId) {
+      setSyncStatus('idle', 'Chưa đồng bộ', 'Chưa kết nối GitHub Gist.');
+      return;
+    }
+
+    const timeText = syncConfig.lastSyncAt ? `lúc ${formatTimeHHMM(syncConfig.lastSyncAt)}` : 'sẵn sàng';
+    setSyncStatus(
+      'synced',
+      syncConfig.lastSyncAt ? `Đã đồng bộ ${formatTimeHHMM(syncConfig.lastSyncAt)}` : 'Đã kết nối Gist',
+      `Đã kết nối Gist (${syncConfig.gistId.slice(0, 10)}...) · Đồng bộ ${timeText}.`,
+      'is-ok'
+    );
+  }
+
+  async function githubGistRequest(endpoint, method, token, body = null) {
+    const res = await fetch(`https://api.github.com${endpoint}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        ...(body ? { 'Content-Type': 'application/json' } : {})
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.message) detail = `${res.status}: ${errJson.message}`;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+
+  async function fetchRemoteGistState(token, gistId) {
+    const gist = await githubGistRequest(`/gists/${encodeURIComponent(gistId)}`, 'GET', token);
+    const file = gist?.files?.[GIST_FILENAME];
+    if (!file) return null;
+
+    let rawContent = file.content;
+    if (file.truncated && file.raw_url) {
+      const rawRes = await fetch(file.raw_url);
+      if (rawRes.ok) rawContent = await rawRes.text();
+    }
+    if (!rawContent) return null;
+    return JSON.parse(rawContent);
+  }
+
+  async function pushStateToGist(token, gistId, stateObj) {
+    return githubGistRequest(`/gists/${encodeURIComponent(gistId)}`, 'PATCH', token, {
+      files: {
+        [GIST_FILENAME]: {
+          content: JSON.stringify(stateObj, null, 2)
+        }
+      }
+    });
+  }
+
+  async function createSecretGist(token, stateObj) {
+    return githubGistRequest('/gists', 'POST', token, {
+      description: 'Wonder Daily — Đồng bộ lịch sử đọc & sổ từ vựng',
+      public: false,
+      files: {
+        [GIST_FILENAME]: {
+          content: JSON.stringify(stateObj, null, 2)
+        }
+      }
+    });
+  }
+
+  async function syncWithGist({ isManual = false, createIfMissing = false } = {}) {
+    if (!syncConfig.token) return false;
+    if (!syncConfig.gistId && !createIfMissing) return false;
+
+    if (isSyncing) {
+      pendingResync = true;
+      return false;
+    }
+
+    isSyncing = true;
+    setSyncStatus('syncing', 'Đang đồng bộ...', 'Đang đồng bộ dữ liệu với GitHub Gist...');
+
+    try {
+      if (!syncConfig.gistId && createIfMissing) {
+        const created = await createSecretGist(syncConfig.token, userState);
+        syncConfig.gistId = created.id;
+        syncConfig.lastSyncAt = Date.now();
+        saveSyncConfig();
+
+        const gistInput = document.getElementById('gist-id-input');
+        if (gistInput) gistInput.value = syncConfig.gistId;
+        refreshSyncStatusUi();
+        showToast('Đã tạo Secret Gist mới & đồng bộ thành công!');
+        return true;
+      }
+
+      const remoteState = await fetchRemoteGistState(syncConfig.token, syncConfig.gistId);
+      if (remoteState) {
+        userState = mergeStates(userState, remoteState, { respectRemovals: true });
+        ui.eraMode = ERA_MODES[userState.prefs.eraMode] ? userState.prefs.eraMode : ui.eraMode;
+        ui.freeOnly = userState.prefs.freeOnly !== false;
+        saveUserState(false);
+      }
+
+      await pushStateToGist(syncConfig.token, syncConfig.gistId, userState);
+      syncConfig.lastSyncAt = Date.now();
+      saveSyncConfig();
+      refreshSyncStatusUi();
+      renderAll();
+
+      if (isManual) showToast('Đồng bộ GitHub Gist thành công ✓');
+      return true;
+    } catch (err) {
+      const msg = String(err?.message || err);
+      const hint = msg.startsWith('401')
+        ? 'Token không hợp lệ hoặc thiếu quyền gist.'
+        : msg.startsWith('404')
+          ? 'Không tìm thấy Gist ID này (hãy kiểm tra lại ID hoặc bỏ trống để tạo mới).'
+          : `Không thể đồng bộ (${msg}).`;
+      setSyncStatus('error', 'Lỗi đồng bộ', hint, 'is-error');
+      if (isManual) showToast(hint);
+      return false;
+    } finally {
+      isSyncing = false;
+      if (pendingResync) {
+        pendingResync = false;
+        scheduleAutoSync();
+      }
+    }
+  }
+
+  function scheduleAutoSync() {
+    if (!syncConfig.token || !syncConfig.gistId) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      syncWithGist({ isManual: false, createIfMissing: false });
+    }, SYNC_DEBOUNCE_MS);
+  }
+
+  function exportJsonBackup() {
+    const content = JSON.stringify(userState, null, 2);
+    downloadBlob(content, `wonder-daily-backup-${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+    showToast('Đã xuất file sao lưu (.json)');
+  }
+
+  function handleImportBackupFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+        userState = mergeStates(userState, parsed, { respectRemovals: false });
+        saveUserState(true);
+        renderAll();
+        showToast('Đã nhập & gộp dữ liệu sao lưu an toàn ✓');
+      } catch {
+        showToast('File sao lưu không hợp lệ');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // =========================================================================
+  // HTML HELPERS & RENDERING
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeHttpUrl(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    try {
+      const u = new URL(trimmed);
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function renderVibeChips() {
+    const container = document.getElementById('vibe-chips');
+    if (!container) return;
+    container.innerHTML = VIBES.map((v) => {
+      const active = ui.vibe === v.id ? 'is-active' : '';
+      return `
+        <button type="button" class="vibe-chip ${active}" data-vibe="${escapeHtml(v.id)}">
+          <span class="vibe-dot" style="background:${escapeHtml(v.color)}" aria-hidden="true"></span>
+          <span>${escapeHtml(v.label)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function renderHeaderStats() {
+    const streak = computeStreakFromDates(userState.streak.readDates, userState.streak);
+    userState.streak = streak;
+
+    const streakEl = document.getElementById('stat-streak');
+    const readEl = document.getElementById('stat-read-count');
+    const updatedEl = document.getElementById('stat-updated');
+    const hiddenLabel = document.getElementById('hidden-count-label');
+
+    if (streakEl) streakEl.textContent = `${streak.current} ngày`;
+    if (readEl) readEl.textContent = `${Object.keys(userState.readIds).length} bài`;
+
+    if (updatedEl) {
+      const dateStr = catalogMeta.updatedAt ? formatDisplayDate(catalogMeta.updatedAt) : 'Mới nhất';
+      const suffix = catalogMeta.isFallback ? ' (dữ liệu mẫu)' : ` · ${articles.length} bài`;
+      updatedEl.textContent = `${dateStr}${suffix}`;
+    }
+
+    if (hiddenLabel) hiddenLabel.textContent = String(Object.keys(userState.hiddenIds).length);
+
+    // Tab badges
+    const exploreCount = getFilteredArticles({ includeRead: ui.exploreShowRead, includeHidden: false }).length;
+    const savedCount = Object.keys(userState.bookmarks).filter((id) => articleById.has(id)).length;
+    const badgeExplore = document.getElementById('badge-explore');
+    const badgeSaved = document.getElementById('badge-saved');
+    const badgeVocab = document.getElementById('badge-vocab');
+
+    if (badgeExplore) badgeExplore.textContent = String(exploreCount);
+    if (badgeSaved) badgeSaved.textContent = String(savedCount);
+    if (badgeVocab) badgeVocab.textContent = String(userState.vocab.length);
+  }
+
+  function renderArticleCard(article) {
+    const isRead = Boolean(userState.readIds[article.id]);
+    const isSaved = Boolean(userState.bookmarks[article.id]);
+    const isLiked = Boolean(userState.likedIds[article.id]);
+    const vibeInfo = VIBE_MAP[article.vibe] || VIBE_MAP['everyday-wonder'];
+    const eraLabel = ERA_LABELS[article.era] || 'Cận đại';
+    const eraText = article._year ? `${eraLabel} · ${article._year}` : eraLabel;
+
+    const imgHtml = article.image
+      ? `<img class="card-img" src="${escapeHtml(article.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+      : '';
+
+    const paidPill = !article.free
+      ? '<span class="meta-pill meta-pill-paid">Có giới hạn</span>'
+      : '';
+
+    const readOverlay = isRead
+      ? '<span class="media-pill media-pill-read">✓ Đã đọc</span>'
+      : '';
+
+    return `
+      <article class="article-card ${isRead ? 'is-read' : ''}" data-article-id="${escapeHtml(article.id)}">
+        <div class="card-media">
+          <div class="card-banner vibe-${escapeHtml(article.vibe)}" aria-hidden="true">
+            <span class="banner-vibe">${escapeHtml(vibeInfo.label)}</span>
+            <span class="banner-source">${escapeHtml(article.source_name)}</span>
+          </div>
+          ${imgHtml}
+          <div class="card-media-badges">
+            ${readOverlay}
+            <span class="media-pill">${escapeHtml(article.level)}</span>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <div class="card-meta-row">
+            <span class="source-tag">${escapeHtml(article.source_name)}</span>
+            <span class="meta-pill era-${escapeHtml(article.era)}">${escapeHtml(eraText)}</span>
+            ${paidPill}
+          </div>
+
+          <h3 class="card-title">
+            <a href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)}</a>
+          </h3>
+
+          <p class="card-summary">${escapeHtml(article.summary || 'Mở bài gốc để khám phá chi tiết câu chuyện này.')}</p>
+
+          <div class="card-actions">
+            <div class="card-actions-primary">
+              <a class="btn btn-accent btn-read-link" href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer">
+                Đọc bài ↗
+              </a>
+              <button type="button" class="act-btn ${isRead ? 'is-read-active' : ''}" data-action="read" data-id="${escapeHtml(article.id)}" title="Đánh dấu đã đọc">
+                ${isRead ? '✓ Đã đọc' : 'Đã đọc'}
+              </button>
+              <button type="button" class="act-btn ${isSaved ? 'is-active' : ''}" data-action="save" data-id="${escapeHtml(article.id)}" title="Lưu đọc sau">
+                ${isSaved ? '★ Đã lưu' : '☆ Lưu'}
+              </button>
+            </div>
+
+            <div class="card-actions-secondary">
+              <button type="button" class="act-btn" data-action="vocab" data-id="${escapeHtml(article.id)}">+ Lưu từ</button>
+              <button type="button" class="act-btn act-btn-gemini" data-action="gemini" data-id="${escapeHtml(article.id)}">✦ Hỏi Gemini</button>
+              <button type="button" class="act-btn ${isLiked ? 'is-active' : ''}" data-action="like" data-id="${escapeHtml(article.id)}" title="Tăng nhẹ xác suất nguồn &amp; chủ đề này">Hợp gu (+)</button>
+              <button type="button" class="act-btn act-btn-hide" data-action="hide" data-id="${escapeHtml(article.id)}" title="Ẩn bài này và giảm nhẹ chủ đề/nguồn">Ẩn (-)</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderTodayTab() {
+    const grid = document.getElementById('today-grid');
+    const metaEl = document.getElementById('today-meta');
+    const noticeEl = document.getElementById('today-notice');
+    const badgeToday = document.getElementById('badge-today');
+    if (!grid) return;
+
+    const todayLabel = new Date().toLocaleDateString('vi-VN', {
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+
+    const query = ui.search.trim();
+    if (query) {
+      const matches = getFilteredArticles({ includeRead: true, includeHidden: false });
+      const shown = matches.slice(0, 12);
+      if (metaEl) metaEl.textContent = `Kết quả tìm kiếm cho "${query}" (${matches.length} bài)`;
+      if (noticeEl) {
+        noticeEl.hidden = false;
+        noticeEl.innerHTML = `
+          <span>Đang hiển thị kết quả tìm kiếm trong toàn kho bài. Xóa ô tìm kiếm để quay lại Thực đơn Hôm nay.</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-today-search">Về Thực đơn Hôm nay</button>
+        `;
+      }
+      if (badgeToday) badgeToday.textContent = String(shown.length);
+      grid.innerHTML = shown.length
+        ? shown.map(renderArticleCard).join('')
+        : `<div class="empty-state"><h3>Không tìm thấy bài phù hợp</h3><p>Hãy thử từ khóa khác hoặc mở rộng bộ lọc phía trên.</p></div>`;
+      return;
+    }
+
+    const deck = getOrCreateDailyDeck(false);
+    const readInDeck = deck.filter((a) => userState.readIds[a.id]).length;
+    if (badgeToday) badgeToday.textContent = String(deck.length);
+
+    if (metaEl) {
+      metaEl.textContent = `${todayLabel} · ${readInDeck}/${deck.length} bài đã đọc · Cố định trong ngày`;
+    }
+
+    const hasCustomFilter = ui.vibe !== 'all' || ui.level !== 'all' || !ui.freeOnly;
+    if (noticeEl) {
+      if (hasCustomFilter) {
+        noticeEl.hidden = false;
+        noticeEl.innerHTML = `
+          <span>Đang bốc Thực đơn Hôm nay theo bộ lọc hiện tại.</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-filters">Đặt lại bộ lọc</button>
+        `;
+      } else {
+        noticeEl.hidden = true;
+      }
+    }
+
+    if (!deck.length) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <h3>Kho bài lọc hiện tại đã đọc hết hoặc đang trống</h3>
+          <p>Bạn có thể mở rộng bộ lọc Chủ đề / Cấp độ, bật thêm nguồn mở rộng hoặc chuyển sang tab Khám phá kho.</p>
+          <button type="button" class="btn btn-accent" id="btn-empty-reset">Đặt lại bộ lọc</button>
+        </div>
+      `;
+      return;
+    }
+
+    grid.innerHTML = deck.map(renderArticleCard).join('');
+  }
+
+  function renderExploreTab() {
+    const grid = document.getElementById('explore-grid');
+    const metaEl = document.getElementById('explore-meta');
+    const pagEl = document.getElementById('explore-pagination');
+    if (!grid) return;
+
+    const list = getFilteredArticles({ includeRead: ui.exploreShowRead, includeHidden: false });
+
+    list.sort((a, b) => {
+      if (ui.exploreSort === 'wonder') {
+        return (b.wonder_score - a.wonder_score) || (b._time - a._time);
+      }
+      if (ui.exploreSort === 'classic') {
+        return (a._time || 9e15) - (b._time || 9e15);
+      }
+      return b._time - a._time;
+    });
+
+    const totalPages = Math.max(1, Math.ceil(list.length / EXPLORE_PAGE_SIZE));
+    if (ui.explorePage > totalPages) ui.explorePage = totalPages;
+    if (ui.explorePage < 1) ui.explorePage = 1;
+
+    const start = (ui.explorePage - 1) * EXPLORE_PAGE_SIZE;
+    const pageItems = list.slice(start, start + EXPLORE_PAGE_SIZE);
+
+    if (metaEl) {
+      metaEl.textContent = `${list.length} bài phù hợp · Trang ${ui.explorePage}/${totalPages}`;
+    }
+
+    if (!pageItems.length) {
+      grid.innerHTML = `
+        <div class="empty-state">
+          <h3>Không có bài viết nào khớp bộ lọc</h3>
+          <p>Thử bỏ bớt điều kiện lọc hoặc đổi từ khóa tìm kiếm.</p>
+        </div>
+      `;
+      if (pagEl) pagEl.innerHTML = '';
+      return;
+    }
+
+    grid.innerHTML = pageItems.map(renderArticleCard).join('');
+    renderPagination(pagEl, ui.explorePage, totalPages);
+  }
+
+  function renderPagination(container, current, total) {
+    if (!container) return;
+    if (total <= 1) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const pages = new Set([1, total, current - 1, current, current + 1]);
+    const sorted = Array.from(pages).filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+
+    let html = `<button type="button" class="page-btn" data-page="${current - 1}" ${current <= 1 ? 'disabled' : ''}>← Trước</button>`;
+    let prev = 0;
+    for (const p of sorted) {
+      if (prev && p - prev > 1) html += '<span class="page-ellipsis">…</span>';
+      html += `<button type="button" class="page-btn ${p === current ? 'is-active' : ''}" data-page="${p}">${p}</button>`;
+      prev = p;
+    }
+    html += `<button type="button" class="page-btn" data-page="${current + 1}" ${current >= total ? 'disabled' : ''}>Sau →</button>`;
+    container.innerHTML = html;
+  }
+
+  function renderSavedTab() {
+    const grid = document.getElementById('saved-grid');
+    const metaEl = document.getElementById('saved-meta');
+    if (!grid) return;
+
+    const savedArticles = getFilteredArticles({ includeRead: true, includeHidden: true })
+      .filter((a) => Boolean(userState.bookmarks[a.id]))
+      .sort((a, b) => (userState.bookmarks[b.id] || 0) - (userState.bookmarks[a.id] || 0));
+
+    if (metaEl) metaEl.textContent = `${savedArticles.length} bài trong danh sách đọc sau`;
+
+    if (!savedArticles.length) {
+      const totalSaved = Object.keys(userState.bookmarks).length;
+      grid.innerHTML = `
+        <div class="empty-state">
+          <h3>${totalSaved ? 'Không có bài đã lưu khớp bộ lọc' : 'Chưa có bài viết nào được lưu'}</h3>
+          <p>${totalSaved ? 'Hãy xóa bớt bộ lọc phía trên để xem toàn bộ bài đã lưu.' : 'Bấm nút "☆ Lưu" trên bất kỳ thẻ bài nào để dành đọc sau.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    grid.innerHTML = savedArticles.map(renderArticleCard).join('');
+  }
+
+  function renderVocabTab() {
+    const listEl = document.getElementById('vocab-list');
+    const metaEl = document.getElementById('vocab-meta');
+    if (!listEl) return;
+
+    const q = ui.vocabSearch.trim().toLowerCase();
+    const filtered = userState.vocab
+      .filter((v) => {
+        if (!q) return true;
+        return `${v.term} ${v.note} ${v.context} ${v.article_title}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    if (metaEl) {
+      metaEl.textContent = q
+        ? `${filtered.length}/${userState.vocab.length} mục khớp "${ui.vocabSearch.trim()}"`
+        : `${userState.vocab.length} mục từ đã lưu`;
+    }
+
+    if (!filtered.length) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <h3>${userState.vocab.length ? 'Không tìm thấy từ phù hợp' : 'Sổ từ vựng đang trống'}</h3>
+          <p>${userState.vocab.length ? 'Thử từ khóa tìm kiếm khác.' : 'Bấm "+ Lưu từ" trên thẻ bài báo hoặc "+ Thêm từ mới" để tích lũy từ vựng C1-C2.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((item) => {
+      const dicts = getDictUrls(item.term);
+      const artUrl = safeHttpUrl(item.article_url);
+      const sourceRow = item.article_title
+        ? `<div class="vocab-source">
+            <span>Nguồn bài:</span>
+            ${artUrl
+              ? `<a href="${escapeHtml(artUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.article_title)} ↗</a>`
+              : `<span>${escapeHtml(item.article_title)}</span>`}
+          </div>`
+        : '';
+
+      return `
+        <article class="vocab-card" data-vocab-id="${escapeHtml(item.id)}">
+          <div class="vocab-card-head">
+            <h3 class="vocab-term">${escapeHtml(item.term)}</h3>
+            <span class="vocab-date">${escapeHtml(formatDisplayDate(item.created_at))}</span>
+          </div>
+
+          ${item.note ? `<p class="vocab-note">${escapeHtml(item.note)}</p>` : ''}
+          ${item.context ? `<blockquote class="vocab-context">${escapeHtml(item.context)}</blockquote>` : ''}
+          ${sourceRow}
+
+          <div class="vocab-links-row">
+            <div class="dict-links">
+              <a class="dict-link" href="${escapeHtml(dicts.cambridge)}" target="_blank" rel="noopener noreferrer">🔊 Cambridge ↗</a>
+              <a class="dict-link" href="${escapeHtml(dicts.oxford)}" target="_blank" rel="noopener noreferrer">🔊 Oxford ↗</a>
+            </div>
+            <div class="vocab-card-actions">
+              <button type="button" class="act-btn" data-vocab-action="edit" data-id="${escapeHtml(item.id)}">Sửa</button>
+              <button type="button" class="act-btn act-btn-hide" data-vocab-action="delete" data-id="${escapeHtml(item.id)}">Xóa</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderAll() {
+    // Sync filter controls to state
+    const levelSel = document.getElementById('level-select');
+    const freeToggle = document.getElementById('free-only-toggle');
+    const eraSel = document.getElementById('era-mode-select');
+    const clearSearchBtn = document.getElementById('btn-clear-search');
+    const filterBar = document.getElementById('filter-bar');
+
+    if (levelSel) levelSel.value = ui.level;
+    if (freeToggle) freeToggle.checked = ui.freeOnly;
+    if (eraSel) eraSel.value = ui.eraMode;
+    if (clearSearchBtn) clearSearchBtn.hidden = !ui.search;
+    if (filterBar) filterBar.hidden = ui.tab === 'vocab';
+
+    // Tab panels visibility
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      const active = btn.dataset.tab === ui.tab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    ['today', 'explore', 'saved', 'vocab'].forEach((name) => {
+      const panel = document.getElementById(`panel-${name}`);
+      if (panel) {
+        const active = ui.tab === name;
+        panel.hidden = !active;
+        panel.classList.toggle('is-active', active);
+      }
+    });
+
+    renderVibeChips();
+    renderHeaderStats();
+
+    if (ui.tab === 'today') renderTodayTab();
+    else if (ui.tab === 'explore') renderExploreTab();
+    else if (ui.tab === 'saved') renderSavedTab();
+    else if (ui.tab === 'vocab') renderVocabTab();
+  }
+
+  // =========================================================================
+  // MODALS, POPOVER, THEME & TOAST
+  // =========================================================================
+  function openModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (!el) return;
+    el.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (!el) return;
+    el.hidden = true;
+    if (!document.querySelector('.modal-backdrop:not([hidden])')) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function openVocabModal({ article = null, existing = null } = {}) {
+    ui.vocabModalArticle = article;
+    const titleEl = document.getElementById('vocab-modal-title');
+    const editIdEl = document.getElementById('vocab-edit-id');
+    const refEl = document.getElementById('vocab-article-ref');
+    const termEl = document.getElementById('vocab-term-input');
+    const ctxEl = document.getElementById('vocab-context-input');
+    const noteEl = document.getElementById('vocab-note-input');
+
+    if (existing) {
+      titleEl.textContent = 'Chỉnh sửa từ vựng';
+      editIdEl.value = existing.id;
+      termEl.value = existing.term;
+      ctxEl.value = existing.context || '';
+      noteEl.value = existing.note || '';
+      if (existing.article_title) {
+        refEl.hidden = false;
+        refEl.innerHTML = `Bài báo: <strong>${escapeHtml(existing.article_title)}</strong>`;
+      } else {
+        refEl.hidden = true;
+      }
+    } else {
+      titleEl.textContent = 'Lưu vào Sổ từ vựng';
+      editIdEl.value = '';
+      termEl.value = '';
+      ctxEl.value = '';
+      noteEl.value = '';
+      if (article) {
+        refEl.hidden = false;
+        refEl.innerHTML = `Từ bài: <strong>${escapeHtml(article.title)}</strong> (${escapeHtml(article.source_name)})`;
+      } else {
+        refEl.hidden = true;
+      }
+    }
+
+    openModal('vocab-modal');
+    setTimeout(() => termEl.focus(), 40);
+  }
+
+  function openSyncModal() {
+    const tokenEl = document.getElementById('gist-token-input');
+    const gistEl = document.getElementById('gist-id-input');
+    if (tokenEl) tokenEl.value = syncConfig.token;
+    if (gistEl) gistEl.value = syncConfig.gistId;
+    refreshSyncStatusUi();
+    openModal('sync-modal');
+  }
+
+  function openGeminiMenu(anchorBtn, articleId) {
+    const menu = document.getElementById('gemini-menu');
+    if (!menu) return;
+
+    if (!menu.hidden && ui.geminiTargetId === articleId) {
+      closeGeminiMenu();
+      return;
+    }
+
+    ui.geminiTargetId = articleId;
+    menu.hidden = false;
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const margin = 12;
+
+    let left = rect.left;
+    if (left + menuRect.width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - menuRect.width - margin);
+    }
+
+    let top = rect.bottom + 6;
+    if (top + menuRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, rect.top - menuRect.height - 6);
+    }
+
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeGeminiMenu() {
+    const menu = document.getElementById('gemini-menu');
+    if (menu) menu.hidden = true;
+    ui.geminiTargetId = null;
+  }
+
+  function showToast(message, options = {}) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = message;
+    toast.appendChild(msgSpan);
+
+    if (options.actionLabel && options.href) {
+      const link = document.createElement('a');
+      link.className = 'toast-action';
+      link.href = options.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = options.actionLabel;
+      toast.appendChild(link);
+    } else if (options.actionLabel && typeof options.onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = options.actionLabel;
+      btn.addEventListener('click', () => {
+        options.onAction();
+        toast.remove();
+      });
+      toast.appendChild(btn);
+    }
+
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), options.actionLabel ? 5500 : 3200);
+  }
+
+  function applyTheme(theme) {
+    const normalized = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', normalized);
+    const icon = document.getElementById('theme-icon');
+    if (icon) icon.textContent = normalized === 'dark' ? '☀' : '☾';
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, normalized);
+    } catch {
+      // Ignore
+    }
+  }
+
+  // =========================================================================
+  // EVENT WIRING
+  // =========================================================================
+  function bindEvents() {
+    // Graceful image error fallback -> remove broken <img> to reveal editorial vibe gradient banner
+    document.addEventListener('error', (event) => {
+      const target = event.target;
+      if (target && target.tagName === 'IMG' && target.classList.contains('card-img')) {
+        target.remove();
+      }
+    }, true);
+
+    // Theme toggle
+    document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      applyTheme(current === 'light' ? 'dark' : 'light');
+    });
+
+    // Main Tabs
+    document.querySelector('.main-nav')?.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('.nav-tab');
+      if (!tabBtn) return;
+      ui.tab = tabBtn.dataset.tab;
+      closeGeminiMenu();
+      renderAll();
+    });
+
+    // Vibe chips
+    document.getElementById('vibe-chips')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('.vibe-chip');
+      if (!chip) return;
+      ui.vibe = chip.dataset.vibe;
+      ui.explorePage = 1;
+      renderAll();
+    });
+
+    // Level select
+    document.getElementById('level-select')?.addEventListener('change', (e) => {
+      ui.level = e.target.value;
+      ui.explorePage = 1;
+      renderAll();
+    });
+
+    // Free-only switch
+    document.getElementById('free-only-toggle')?.addEventListener('change', (e) => {
+      ui.freeOnly = e.target.checked;
+      userState.prefs.freeOnly = ui.freeOnly;
+      ui.explorePage = 1;
+      saveUserState(true);
+      renderAll();
+    });
+
+    // Search input
+    const searchInput = document.getElementById('search-input');
+    searchInput?.addEventListener('input', (e) => {
+      const value = e.target.value;
+      if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        ui.search = value;
+        ui.explorePage = 1;
+        renderAll();
+      }, 140);
+    });
+
+    document.getElementById('btn-clear-search')?.addEventListener('click', () => {
+      ui.search = '';
+      if (searchInput) searchInput.value = '';
+      ui.explorePage = 1;
+      renderAll();
+    });
+
+    // Today controls: Era mode + Reroll
+    document.getElementById('era-mode-select')?.addEventListener('change', (e) => {
+      ui.eraMode = ERA_MODES[e.target.value] ? e.target.value : 'balanced';
+      userState.prefs.eraMode = ui.eraMode;
+      saveUserState(true);
+      renderAll();
+    });
+
+    document.getElementById('btn-reroll')?.addEventListener('click', () => {
+      getOrCreateDailyDeck(true);
+      renderAll();
+      showToast('Đã xáo bài — Thực đơn mới đã sẵn sàng!');
+    });
+
+    // Explore controls
+    document.getElementById('explore-sort-select')?.addEventListener('change', (e) => {
+      ui.exploreSort = e.target.value;
+      ui.explorePage = 1;
+      renderExploreTab();
+    });
+
+    document.getElementById('show-read-toggle')?.addEventListener('change', (e) => {
+      ui.exploreShowRead = e.target.checked;
+      ui.explorePage = 1;
+      renderAll();
+    });
+
+    document.getElementById('explore-pagination')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.page-btn');
+      if (!btn || btn.disabled) return;
+      ui.explorePage = Number(btn.dataset.page) || 1;
+      renderExploreTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    // Delegated clicks inside main content (card actions + inline reset buttons + vocab actions)
+    document.querySelector('.main-content')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-reset-today-search')) {
+        ui.search = '';
+        if (searchInput) searchInput.value = '';
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest('#btn-reset-filters') || e.target.closest('#btn-empty-reset')) {
+        ui.vibe = 'all';
+        ui.level = 'all';
+        ui.freeOnly = true;
+        ui.search = '';
+        if (searchInput) searchInput.value = '';
+        userState.prefs.freeOnly = true;
+        saveUserState(false);
+        renderAll();
+        return;
+      }
+
+      const cardBtn = e.target.closest('[data-action]');
+      if (cardBtn) {
+        const action = cardBtn.dataset.action;
+        const id = cardBtn.dataset.id;
+        if (action === 'read') toggleRead(id);
+        else if (action === 'save') toggleBookmark(id);
+        else if (action === 'like') toggleLike(id);
+        else if (action === 'hide') hideArticle(id);
+        else if (action === 'vocab') openVocabModal({ article: articleById.get(id) || null });
+        else if (action === 'gemini') {
+          e.stopPropagation();
+          openGeminiMenu(cardBtn, id);
+        }
+        return;
+      }
+
+      const vocabBtn = e.target.closest('[data-vocab-action]');
+      if (vocabBtn) {
+        const action = vocabBtn.dataset.vocabAction;
+        const id = vocabBtn.dataset.id;
+        if (action === 'delete') {
+          deleteVocab(id);
+        } else if (action === 'edit') {
+          const item = userState.vocab.find((v) => v.id === id);
+          if (item) openVocabModal({ existing: item });
+        }
+      }
+    });
+
+    // Gemini popover item click
+    document.getElementById('gemini-menu')?.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-gemini-mode]');
+      if (!item || !ui.geminiTargetId) return;
+      triggerGeminiPrompt(ui.geminiTargetId, item.dataset.geminiMode);
+    });
+
+    // Close Gemini popover on outside click or scroll
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('gemini-menu');
+      if (!menu || menu.hidden) return;
+      if (!menu.contains(e.target) && !e.target.closest('[data-action="gemini"]')) {
+        closeGeminiMenu();
+      }
+    });
+
+    window.addEventListener('resize', closeGeminiMenu);
+
+    // Vocab toolbar actions
+    document.getElementById('vocab-search-input')?.addEventListener('input', (e) => {
+      ui.vocabSearch = e.target.value;
+      renderVocabTab();
+    });
+
+    document.getElementById('btn-add-vocab-free')?.addEventListener('click', () => openVocabModal());
+    document.getElementById('btn-export-txt')?.addEventListener('click', exportVocabTxt);
+    document.getElementById('btn-export-csv')?.addEventListener('click', exportVocabCsv);
+
+    // Vocab modal submit
+    document.getElementById('vocab-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('vocab-edit-id').value.trim();
+      const term = document.getElementById('vocab-term-input').value.trim();
+      const context = document.getElementById('vocab-context-input').value.trim();
+      const note = document.getElementById('vocab-note-input').value.trim();
+
+      if (!term) return;
+      const now = Date.now();
+
+      if (editId) {
+        const item = userState.vocab.find((v) => v.id === editId);
+        if (item) {
+          item.term = term;
+          item.context = context;
+          item.note = note;
+          item.updatedAt = now;
+        }
+        showToast('Đã cập nhật từ vựng ✓');
+      } else {
+        const art = ui.vocabModalArticle;
+        const termKey = term.toLowerCase();
+        delete userState.removed.vocab[termKey];
+
+        const existing = userState.vocab.find((v) => v.term.toLowerCase() === termKey);
+        if (existing) {
+          existing.term = term;
+          if (context) existing.context = context;
+          if (note) existing.note = note;
+          if (art && !existing.article_id) {
+            existing.article_id = art.id;
+            existing.article_title = art.title;
+            existing.article_url = art.url;
+          }
+          existing.updatedAt = now;
+          showToast(`Đã cập nhật mục "${term}" trong Sổ từ vựng`);
+        } else {
+          userState.vocab.unshift({
+            id: `v_${now}_${cryptoRandomInt(1e6)}`,
+            term,
+            context,
+            note,
+            article_id: art ? art.id : '',
+            article_title: art ? art.title : '',
+            article_url: art ? art.url : '',
+            created_at: new Date().toISOString(),
+            updatedAt: now
+          });
+          showToast(`Đã lưu "${term}" vào Sổ từ vựng ✓`);
+        }
+      }
+
+      saveUserState(true);
+      closeModal('vocab-modal');
+      renderAll();
+    });
+
+    // Sync modal triggers
+    document.getElementById('btn-open-sync')?.addEventListener('click', openSyncModal);
+
+    document.getElementById('btn-toggle-token')?.addEventListener('click', (e) => {
+      const input = document.getElementById('gist-token-input');
+      if (!input) return;
+      const isPass = input.type === 'password';
+      input.type = isPass ? 'text' : 'password';
+      e.target.textContent = isPass ? 'Ẩn' : 'Hiện';
+    });
+
+    document.getElementById('btn-copy-gist-id')?.addEventListener('click', async () => {
+      const val = document.getElementById('gist-id-input')?.value.trim() || syncConfig.gistId;
+      if (!val) {
+        showToast('Chưa có Gist ID để copy');
+        return;
+      }
+      await copyToClipboard(val);
+      showToast('Đã copy Gist ID — dán sang thiết bị khác để đồng bộ');
+    });
+
+    document.getElementById('sync-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = document.getElementById('gist-token-input').value.trim();
+      const gistId = document.getElementById('gist-id-input').value.trim();
+
+      if (!token) {
+        setSyncStatus('error', 'Thiếu Token', 'Vui lòng nhập GitHub Personal Access Token (quyền gist).', 'is-error');
+        return;
+      }
+
+      syncConfig.token = token;
+      syncConfig.gistId = gistId;
+      saveSyncConfig();
+
+      await syncWithGist({ isManual: true, createIfMissing: !gistId });
+    });
+
+    document.getElementById('btn-disconnect-sync')?.addEventListener('click', () => {
+      syncConfig = { token: '', gistId: '', lastSyncAt: null };
+      saveSyncConfig();
+      const tokenEl = document.getElementById('gist-token-input');
+      const gistEl = document.getElementById('gist-id-input');
+      if (tokenEl) tokenEl.value = '';
+      if (gistEl) gistEl.value = '';
+      refreshSyncStatusUi();
+      showToast('Đã ngắt kết nối GitHub Gist (dữ liệu cục bộ vẫn được giữ nguyên)');
+    });
+
+    // Backup & Maintenance buttons
+    document.getElementById('btn-export-backup')?.addEventListener('click', exportJsonBackup);
+
+    const fileInput = document.getElementById('import-backup-file');
+    document.getElementById('btn-import-backup')?.addEventListener('click', () => fileInput?.click());
+    fileInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleImportBackupFile(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-restore-hidden')?.addEventListener('click', () => {
+      const count = Object.keys(userState.hiddenIds).length;
+      if (!count) {
+        showToast('Không có bài ẩn nào cần khôi phục');
+        return;
+      }
+      const now = Date.now();
+      for (const id of Object.keys(userState.hiddenIds)) {
+        userState.removed.hiddenIds[id] = now;
+      }
+      userState.hiddenIds = {};
+      saveUserState(true);
+      renderAll();
+      showToast(`Đã khôi phục ${count} bài viết đã ẩn`);
+    });
+
+    document.getElementById('btn-reset-taste')?.addEventListener('click', () => {
+      userState.taste = { vibes: {}, sources: {} };
+      userState.likedIds = {};
+      saveUserState(true);
+      renderAll();
+      showToast('Đã đặt lại trọng số gu đọc về mặc định');
+    });
+
+    // Close modals via close buttons, backdrop click, or Escape key
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal(backdrop.id);
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeGeminiMenu();
+        closeModal('vocab-modal');
+        closeModal('sync-modal');
+      }
+    });
+  }
+
+  // =========================================================================
+  // SERVICE WORKER & BOOTSTRAP
+  // =========================================================================
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Ignore registration error in restricted contexts
+    });
+  }
+
+  async function init() {
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+    bindEvents();
+    refreshSyncStatusUi();
+
+    await loadCatalog();
+    renderAll();
+    registerServiceWorker();
+
+    // Auto pull & merge on startup if GitHub Gist sync is configured
+    if (syncConfig.token && syncConfig.gistId) {
+      syncWithGist({ isManual: false, createIfMissing: false });
+    }
+  }
+
+  init();
+})();

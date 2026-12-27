@@ -1,0 +1,27 @@
+{
+  "name": "Wonder Daily — Đọc sâu mỗi ngày",
+  "short_name": "Wonder Daily",
+  "description": "Mỗi ngày 6 bài báo tiếng Anh hấp dẫn xuyên thời gian để mở rộng thế giới quan và trau dồi từ vựng.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#121214",
+  "theme_color": "#800020",
+  "categories": ["education", "news", "books"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23800020'/%3E%3Cstop offset='100%25' stop-color='%23430012'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='108' fill='url(%23g)'/%3E%3Crect x='34' y='34' width='444' height='444' rx='82' fill='none' stroke='%23f2efea' stroke-opacity='0.24' stroke-width='8'/%3E%3Cpath d='M256 82l18 52 52 18-52 18-18 52-18-52-52-18 52-18z' fill='%23e8c99b'/%3E%3Ctext x='256' y='386' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='214' fill='%23f7f3ed'%3EW%3C/text%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%23800020'/%3E%3Cpath d='M256 96l16 46 46 16-46 16-16 46-16-46-46-16 46-16z' fill='%23e8c99b'/%3E%3Ctext x='256' y='378' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='196' fill='%23f7f3ed'%3EW%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

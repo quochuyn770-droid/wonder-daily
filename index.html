@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wonder Daily — Đọc sâu mỗi ngày</title>
+  <meta name="description" content="Mỗi ngày 6 bài báo tiếng Anh chọn lọc xuyên thời gian để mở rộng thế giới quan và trau dồi từ vựng.">
+  <meta name="theme-color" content="#800020">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23800020'/%3E%3Cpath d='M32 10l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z' fill='%23e8c99b'/%3E%3Ctext x='32' y='50' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='28' fill='%23f7f3ed'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('wonderDaily_theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="masthead-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="brand-spark">✦</span>
+            <span class="brand-letter">W</span>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">Wonder Daily</h1>
+            <p class="brand-subtitle">Báo chí tri thức tiếng Anh · Trộn bài mới &amp; kinh điển</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" id="btn-open-sync" class="pill-btn sync-pill" title="Cài đặt &amp; Đồng bộ đa thiết bị">
+            <span class="sync-dot" id="sync-dot" data-status="idle"></span>
+            <span id="sync-status-label">Chưa đồng bộ</span>
+          </button>
+          <button type="button" id="btn-theme-toggle" class="icon-btn" aria-label="Đổi giao diện Sáng / Tối" title="Đổi giao diện Sáng / Tối">
+            <span id="theme-icon" aria-hidden="true">☀</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="stats-bar" aria-label="Thống kê đọc">
+        <div class="stat-chip" title="Chuỗi ngày đọc liên tiếp">
+          <span class="stat-icon" aria-hidden="true">🔥</span>
+          <span>Chuỗi đọc: <strong id="stat-streak">0 ngày</strong></span>
+        </div>
+        <div class="stat-chip" title="Tổng số bài đã đánh dấu đọc">
+          <span class="stat-icon" aria-hidden="true">✓</span>
+          <span>Đã đọc: <strong id="stat-read-count">0 bài</strong></span>
+        </div>
+        <div class="stat-chip" title="Ngày cập nhật kho bài viết">
+          <span class="stat-icon" aria-hidden="true">◷</span>
+          <span>Kho bài: <strong id="stat-updated">Đang tải...</strong></span>
+        </div>
+      </div>
+
+      <nav class="main-nav" role="tablist" aria-label="Điều hướng chính">
+        <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab="today">
+          <span>Hôm nay</span>
+          <span class="tab-badge" id="badge-today">6</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="explore">
+          <span>Khám phá kho</span>
+          <span class="tab-badge" id="badge-explore">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="saved">
+          <span>Đã lưu</span>
+          <span class="tab-badge" id="badge-saved">0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="vocab">
+          <span>Sổ từ vựng</span>
+          <span class="tab-badge" id="badge-vocab">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section id="filter-bar" class="filter-panel" aria-label="Bộ lọc nhanh">
+      <div class="filter-top-row">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="search-input"
+            class="search-input"
+            placeholder="Tìm theo tiêu đề, tóm tắt hoặc tên nguồn..."
+            autocomplete="off"
+          >
+          <button type="button" id="btn-clear-search" class="search-clear" aria-label="Xóa tìm kiếm" hidden>×</button>
+        </div>
+
+        <div class="filter-controls">
+          <label class="select-wrap" for="level-select">
+            <span class="control-label">Cấp độ</span>
+            <select id="level-select" class="ui-select">
+              <option value="all">Tất cả</option>
+              <option value="B1-B2">B1-B2</option>
+              <option value="B2-C1">B2-C1</option>
+              <option value="C1-C2">C1-C2</option>
+            </select>
+          </label>
+
+          <label class="switch-wrap" for="free-only-toggle">
+            <input type="checkbox" id="free-only-toggle" checked>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Chỉ nguồn miễn phí 100%</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="vibe-chips" class="vibe-chips" role="group" aria-label="Lọc theo chủ đề Vibe"></div>
+    </section>
+
+    <!-- TAB 1: HÔM NAY -->
+    <section id="panel-today" class="tab-panel is-active" role="tabpanel">
+      <div class="section-bar">
+        <div class="section-heading">
+          <h2 class="section-title">Thực đơn Hôm nay</h2>
+          <p class="section-meta" id="today-meta">Đang chuẩn bị 6 bài báo chọn lọc...</p>
+        </div>
+
+        <div class="deck-controls">
+          <label class="select-wrap" for="era-mode-select">
+            <span class="control-label">Xuyên Thời Gian</span>
+            <select id="era-mode-select" class="ui-select">
+              <option value="balanced">Cân bằng (30/35/35)</option>
+              <option value="classic">Ưu tiên bài cũ kinh điển (15/35/50)</option>
+              <option value="random">100% Ngẫu nhiên</option>
+            </select>
+          </label>
+
+          <button type="button" id="btn-reroll" class="btn btn-accent">
+            <span aria-hidden="true">↻</span>
+            <span>Đổi thực đơn (Reroll)</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="today-notice" class="info-banner" hidden></div>
+      <div id="today-grid" class="card-grid"></div>
+    </section>
+
+    <!-- TAB 2: KHÁM PHÁ KHO -->
+    <section id="panel-explore" class="tab-panel" role="tabpanel" hidden>
+      <div class="section-bar">
+        <div class="section-heading">
+          <h2 class="section-title">Khám phá kho bài</h2>
+          <p class="section-meta" id="explore-meta">0 bài phù hợp</p>
+        </div>
+
+        <div class="deck-controls">
+          <label class="select-wrap" for="explore-sort-select">
+            <span class="control-label">Sắp xếp</span>
+            <select id="explore-sort-select" class="ui-select">
+              <option value="newest">Mới nhất</option>
+              <option value="wonder">Điểm kỳ thú cao</option>
+              <option value="classic">Cũ kinh điển trước</option>
+            </select>
+          </label>
+
+          <label class="switch-wrap switch-compact" for="show-read-toggle">
+            <input type="checkbox" id="show-read-toggle" checked>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Hiện bài đã đọc</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="explore-grid" class="card-grid"></div>
+      <nav id="explore-pagination" class="pagination" aria-label="Phân trang kho bài"></nav>
+    </section>
+
+    <!-- TAB 3: ĐÃ LƯU -->
+    <section id="panel-saved" class="tab-panel" role="tabpanel" hidden>
+      <div class="section-bar">
+        <div class="section-heading">
+          <h2 class="section-title">Bài viết đã lưu</h2>
+          <p class="section-meta" id="saved-meta">0 bài trong danh sách đọc sau</p>
+        </div>
+      </div>
+
+      <div id="saved-grid" class="card-grid"></div>
+    </section>
+
+    <!-- TAB 4: SỔ TỪ VỰNG -->
+    <section id="panel-vocab" class="tab-panel" role="tabpanel" hidden>
+      <div class="section-bar">
+        <div class="section-heading">
+          <h2 class="section-title">Sổ tay từ vựng</h2>
+          <p class="section-meta" id="vocab-meta">0 mục từ đã lưu</p>
+        </div>
+
+        <div class="deck-controls vocab-actions">
+          <button type="button" id="btn-add-vocab-free" class="btn btn-accent">+ Thêm từ mới</button>
+          <button type="button" id="btn-export-txt" class="btn btn-ghost">Xuất .txt</button>
+          <button type="button" id="btn-export-csv" class="btn btn-ghost">Xuất .csv</button>
+        </div>
+      </div>
+
+      <div class="vocab-toolbar">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="vocab-search-input"
+            class="search-input"
+            placeholder="Tìm từ, cụm từ, ghi chú hoặc bài báo gốc..."
+            autocomplete="off"
+          >
+        </div>
+      </div>
+
+      <div id="vocab-list" class="vocab-list"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong>Wonder Daily</strong> · Mỗi ngày một góc nhìn rộng mở hơn · Dữ liệu đọc lưu cục bộ &amp; đồng bộ an toàn qua GitHub Gist.</p>
+    </div>
+  </footer>
+
+  <!-- MODAL: LƯU TỪ VỰNG -->
+  <div id="vocab-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="vocab-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="vocab-modal-title" class="modal-title">Lưu vào Sổ từ vựng</h3>
+        <button type="button" class="icon-btn modal-close" data-close-modal="vocab-modal" aria-label="Đóng">×</button>
+      </div>
+
+      <form id="vocab-form" class="modal-body">
+        <input type="hidden" id="vocab-edit-id">
+        <div id="vocab-article-ref" class="article-ref-box" hidden></div>
+
+        <div class="form-field">
+          <label for="vocab-term-input">Từ / Cụm từ / Idiom <span class="req">*</span></label>
+          <input type="text" id="vocab-term-input" class="ui-input" required placeholder="VD: serendipity, take with a grain of salt...">
+        </div>
+
+        <div class="form-field">
+          <label for="vocab-context-input">Câu ngữ cảnh gốc</label>
+          <textarea id="vocab-context-input" class="ui-textarea" rows="3" placeholder="Dán câu chứa từ/cụm từ trong bài báo..."></textarea>
+        </div>
+
+        <div class="form-field">
+          <label for="vocab-note-input">Ghi chú nghĩa / Cách dùng</label>
+          <textarea id="vocab-note-input" class="ui-textarea" rows="3" placeholder="Nghĩa tiếng Việt, sắc thái, ví dụ ghi nhớ..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="vocab-modal">Hủy</button>
+          <button type="submit" class="btn btn-accent">Lưu từ vựng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CÀI ĐẶT & ĐỒNG BỘ GITHUB GIST -->
+  <div id="sync-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3 id="sync-modal-title" class="modal-title">Cài đặt &amp; Đồng bộ đa thiết bị</h3>
+        <button type="button" class="icon-btn modal-close" data-close-modal="sync-modal" aria-label="Đóng">×</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="modal-desc">
+          Đồng bộ miễn phí lịch sử đọc, chuỗi ngày đọc, bài đã lưu, sổ từ vựng và gu đọc giữa điện thoại &amp; máy tính bằng <strong>GitHub Secret Gist</strong>. Token chỉ lưu cục bộ trong trình duyệt (<code>localStorage</code>), không bao giờ gửi đi đâu ngoài GitHub API.
+        </p>
+
+        <form id="sync-form" class="sync-form">
+          <div class="form-field">
+            <label for="gist-token-input">GitHub Personal Access Token (chỉ cần quyền <code>gist</code>)</label>
+            <div class="input-with-btn">
+              <input type="password" id="gist-token-input" class="ui-input" placeholder="ghp_... hoặc github_pat_..." autocomplete="off">
+              <button type="button" id="btn-toggle-token" class="btn btn-ghost btn-sm">Hiện</button>
+            </div>
+            <small class="field-hint">
+              Tạo nhanh tại <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Wonder+Daily+Sync" target="_blank" rel="noopener noreferrer">GitHub Tokens (classic, tích mỗi mục gist)</a>.
+            </small>
+          </div>
+
+          <div class="form-field">
+            <label for="gist-id-input">Gist ID (bỏ trống để tự tạo Secret Gist mới)</label>
+            <div class="input-with-btn">
+              <input type="text" id="gist-id-input" class="ui-input" placeholder="Để trống ở thiết bị đầu tiên, hoặc dán ID từ thiết bị khác" autocomplete="off">
+              <button type="button" id="btn-copy-gist-id" class="btn btn-ghost btn-sm">Copy ID</button>
+            </div>
+          </div>
+
+          <div id="sync-modal-status" class="sync-status-box">Chưa kết nối GitHub Gist.</div>
+
+          <div class="sync-btn-row">
+            <button type="submit" id="btn-connect-sync" class="btn btn-accent">Kết nối &amp; Đồng bộ</button>
+            <button type="button" id="btn-disconnect-sync" class="btn btn-ghost" hidden>Ngắt kết nối</button>
+          </div>
+        </form>
+
+        <hr class="modal-divider">
+
+        <div class="backup-section">
+          <h4 class="sub-heading">Sao lưu thủ công &amp; Dữ liệu cục bộ</h4>
+          <p class="modal-desc">Dùng khi muốn tự lưu trữ hoặc chuyển dữ liệu không cần GitHub.</p>
+          <div class="backup-btn-row">
+            <button type="button" id="btn-export-backup" class="btn btn-ghost">Xuất sao lưu (.json)</button>
+            <button type="button" id="btn-import-backup" class="btn btn-ghost">Nhập sao lưu (.json)</button>
+            <input type="file" id="import-backup-file" accept=".json,application/json" hidden>
+          </div>
+
+          <div class="backup-btn-row maintenance-row">
+            <button type="button" id="btn-restore-hidden" class="btn btn-ghost btn-sm">Khôi phục bài đã ẩn (<span id="hidden-count-label">0</span>)</button>
+            <button type="button" id="btn-reset-taste" class="btn btn-ghost btn-sm">Đặt lại trọng số gu đọc</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING GEMINI MENU -->
+  <div id="gemini-menu" class="popover-menu" role="menu" hidden>
+    <div class="popover-header">Hỏi Gemini (tự copy lệnh)</div>
+    <button type="button" class="popover-item" role="menuitem" data-gemini-mode="vocab">
+      <span class="popover-title">Tách từ vựng C1-C2 &amp; cấu trúc hay</span>
+      <span class="popover-sub">Trích từ, collocations, idioms + link Cambridge &amp; Oxford</span>
+    </button>
+    <button type="button" class="popover-item" role="menuitem" data-gemini-mode="deep">
+      <span class="popover-title">Đào sâu &amp; giải thích dễ hiểu</span>
+      <span class="popover-sub">Tóm tắt điểm "ồ wow" &amp; mở rộng góc nhìn thú vị</span>
+    </button>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

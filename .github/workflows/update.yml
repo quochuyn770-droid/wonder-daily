@@ -1,0 +1,68 @@
+name: Update Wonder Daily Articles
+
+on:
+  schedule:
+    - cron: '0 22 * * *' # 05:00 Asia/Ho_Chi_Minh (UTC+7)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Update mode'
+        required: true
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - seed_archive
+
+permissions:
+  contents: write
+
+jobs:
+  update-articles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run article collector
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ github.event.inputs.mode }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_MODE" = "seed_archive" ]; then
+              python scripts/seed_archive.py
+            else
+              python scripts/fetch_daily.py
+            fi
+          else
+            VN_DAY=$(TZ=Asia/Ho_Chi_Minh date +%d)
+            if [ "$VN_DAY" = "01" ]; then
+              python scripts/seed_archive.py
+            else
+              python scripts/fetch_daily.py
+            fi
+          fi
+
+      - name: Commit and push updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in data/articles.json data/discovered_feeds.json; do
+            [ -f "$f" ] && git add "$f"
+          done
+          if git diff --cached --quiet; then
+            echo "No data changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(data): update wonder articles ($(TZ=Asia/Ho_Chi_Minh date +'%Y-%m-%d'))"
+          git push

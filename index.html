@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wonder Daily — Đọc sâu mỗi ngày</title>
-  <meta name="description" content="Mỗi ngày 6 bài báo tiếng Anh chọn lọc xuyên thời gian để mở rộng thế giới quan và trau dồi từ vựng.">
+  <meta name="description" content="Mỗi ngày 20 bài báo tiếng Anh chọn lọc xuyên thời gian để mở rộng thế giới quan và trau dồi từ vựng.">
   <meta name="theme-color" content="#800020">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -30,6 +30,96 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <!-- COMPACT FIXED HEADER BAR (appears when scrolled past masthead) -->
+  <div id="compact-bar" class="compact-bar" aria-hidden="true">
+    <div class="container compact-bar-inner">
+      <button
+        type="button"
+        id="btn-compact-home"
+        class="brand compact-brand"
+        aria-label="Wonder Daily — Cuộn về đầu trang"
+        title="Cuộn về đầu trang"
+        tabindex="-1"
+      >
+        <img src="./wonder-logo.png" class="site-logo compact-logo" alt="Wonder Daily">
+        <span class="brand-daily compact-brand-daily">DAILY</span>
+      </button>
+
+      <button
+        type="button"
+        id="btn-compact-toggle"
+        class="compact-toggle-btn"
+        aria-expanded="false"
+        aria-controls="compact-drawer"
+        aria-label="Mở bảng điều khiển"
+        title="Mở bảng điều khiển"
+        tabindex="-1"
+      >
+        <span class="compact-toggle-icon" aria-hidden="true">▾</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="compact-drawer-backdrop" class="compact-drawer-backdrop" aria-hidden="true"></div>
+
+  <div id="compact-drawer" class="compact-drawer" aria-label="Bảng điều khiển nhanh" aria-hidden="true">
+    <div class="container compact-drawer-inner">
+      <nav class="compact-nav" role="tablist" aria-label="Điều hướng nhanh">
+        <button type="button" class="nav-tab compact-nav-tab is-active" role="tab" aria-selected="true" data-tab="today">
+          <span>Hôm nay</span>
+          <span class="tab-badge" data-badge="today">20</span>
+        </button>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="explore">
+          <span>Khám phá kho</span>
+          <span class="tab-badge" data-badge="explore">0</span>
+        </button>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="saved">
+          <span>Đã lưu</span>
+          <span class="tab-badge" data-badge="saved">0</span>
+        </button>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="vocab">
+          <span>Sổ từ vựng</span>
+          <span class="tab-badge" data-badge="vocab">0</span>
+        </button>
+      </nav>
+
+      <div class="compact-stats" aria-label="Thống kê nhanh">
+        <div class="stat-chip" title="Chuỗi ngày đọc liên tiếp">
+          <span class="stat-icon" aria-hidden="true">🔥</span>
+          <span>Chuỗi đọc: <strong data-stat="streak">0 ngày</strong></span>
+        </div>
+        <div class="stat-chip" title="Tổng số bài đã đánh dấu đọc">
+          <span class="stat-icon" aria-hidden="true">✓</span>
+          <span>Đã đọc: <strong data-stat="read-count">0 bài</strong></span>
+        </div>
+        <div class="stat-chip" title="Ngày cập nhật kho bài viết">
+          <span class="stat-icon" aria-hidden="true">◷</span>
+          <span>Kho bài: <strong data-stat="updated">Đang tải...</strong></span>
+        </div>
+      </div>
+
+      <div class="compact-tools" aria-label="Công cụ nhanh">
+        <button type="button" id="btn-drawer-font" class="compact-tool-btn">
+          <span class="font-pill-glyph" aria-hidden="true">Aa</span>
+          <span>Kiểu chữ</span>
+        </button>
+        <button type="button" id="btn-drawer-sync" class="compact-tool-btn" aria-label="Cài đặt &amp; Đồng bộ">
+          <span class="sync-dot" id="drawer-sync-dot" data-status="idle"></span>
+          <span>Đồng bộ</span>
+        </button>
+        <button type="button" id="btn-drawer-theme" class="compact-tool-btn">
+          <span id="drawer-theme-icon" aria-hidden="true">☀</span>
+          <span id="drawer-theme-label">Sáng / Tối</span>
+        </button>
+        <label class="switch-wrap compact-tool-switch" for="drawer-reveal-toggle">
+          <input type="checkbox" id="drawer-reveal-toggle" checked>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="switch-label">Hiệu ứng chữ</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
   <header class="site-header">
     <div class="container header-inner">
       <div class="masthead-row">
@@ -90,7 +180,7 @@
       <nav class="main-nav" role="tablist" aria-label="Điều hướng chính">
         <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab="today">
           <span>Hôm nay</span>
-          <span class="tab-badge" id="badge-today">6</span>
+          <span class="tab-badge" id="badge-today">20</span>
         </button>
         <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="explore">
           <span>Khám phá kho</span>
@@ -107,6 +197,7 @@
       </nav>
     </div>
   </header>
+  <div id="header-sentinel" class="header-sentinel" aria-hidden="true"></div>
 
   <main class="container main-content">
     <section id="filter-bar" class="filter-panel" aria-label="Bộ lọc nhanh">
@@ -150,7 +241,7 @@
       <div class="section-bar">
         <div class="section-heading">
           <h2 class="section-title">Thực đơn Hôm nay</h2>
-          <p class="section-meta" id="today-meta">Đang chuẩn bị 6 bài báo chọn lọc...</p>
+          <p class="section-meta" id="today-meta">Đang chuẩn bị 20 bài báo chọn lọc...</p>
         </div>
 
         <div class="deck-controls">
@@ -368,6 +459,17 @@
     </div>
 
     <div id="font-options-list" class="font-options-list"></div>
+
+    <div class="font-reveal-row">
+      <label class="switch-wrap font-reveal-switch" for="font-reveal-toggle">
+        <input type="checkbox" id="font-reveal-toggle" checked>
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="font-reveal-text">
+          <span class="switch-label">Hiệu ứng chữ</span>
+          <span class="font-reveal-sub">Hiện tiêu đề &amp; tóm tắt êm ái khi cuộn</span>
+        </span>
+      </label>
+    </div>
   </div>
 
   <!-- FLOATING GEMINI MENU -->

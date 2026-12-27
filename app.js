@@ -7,7 +7,7 @@
   const DATA_URL = './data/articles.json';
   const FALLBACK_DATA_URL = './data/sample_articles.json';
   const GIST_FILENAME = 'wonder-daily-state.json';
-  const DECK_SIZE = 6;
+  const DECK_SIZE = 20;
   const EXPLORE_PAGE_SIZE = 18;
   const SYNC_DEBOUNCE_MS = 2500;
 
@@ -16,7 +16,8 @@
     DECK: 'wonderDaily_dailyDeck_v1',
     SYNC: 'wonderDaily_syncConfig_v1',
     THEME: 'wonderDaily_theme',
-    FONT: 'wonderDaily_font'
+    FONT: 'wonderDaily_font',
+    TEXT_REVEAL: 'wonderDaily_textReveal'
   };
 
   const DEFAULT_FONT_PRESET = 'playfair';
@@ -84,8 +85,8 @@
   };
 
   const ERA_MODES = {
-    balanced: { label: 'Cân bằng (30/35/35)', quotas: { recent: 2, mid: 2, classic: 2 } },
-    classic: { label: 'Ưu tiên bài cũ kinh điển (15/35/50)', quotas: { recent: 1, mid: 2, classic: 3 } },
+    balanced: { label: 'Cân bằng (30/35/35)', quotas: { recent: 6, mid: 7, classic: 7 } },
+    classic: { label: 'Ưu tiên bài cũ kinh điển (15/35/50)', quotas: { recent: 3, mid: 7, classic: 10 } },
     random: { label: '100% Ngẫu nhiên', quotas: null }
   };
 
@@ -113,13 +114,39 @@
     vocabSearch: '',
     geminiTargetId: null,
     vocabModalArticle: null,
-    font: DEFAULT_FONT_PRESET
+    font: DEFAULT_FONT_PRESET,
+    textReveal: loadTextRevealPref(),
+    compactBarVisible: false,
+    compactDrawerOpen: false,
+    fontMenuAnchorId: 'btn-font-switcher'
   };
 
   let syncTimer = null;
   let isSyncing = false;
   let pendingResync = false;
   let searchDebounceTimer = null;
+  let cardRevealObserver = null;
+  const revealedCardKeys = new Set();
+  const reducedMotionMql = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  function loadTextRevealPref() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.TEXT_REVEAL);
+      if (saved === 'off' || saved === 'false') return false;
+      return true;
+    } catch {
+      return true;
+    }
+  }
+
+  function isTextRevealActive() {
+    if (!ui.textReveal) return false;
+    if (reducedMotionMql && reducedMotionMql.matches) return false;
+    if (!('IntersectionObserver' in window)) return false;
+    return true;
+  }
 
   // =========================================================================
   // CRYPTO RANDOM & WEIGHTED SAMPLING
@@ -706,49 +733,116 @@
     return `${ui.eraMode}|${ui.vibe}|${ui.level}|${ui.freeOnly ? 'free' : 'all'}`;
   }
 
-  function buildDailyDeck(eligiblePool, eraMode) {
+  function orderAvoidingConsecutiveSources(list, initialPrevSource = null) {
+    const pool = cryptoShuffle(list);
+    const result = [];
+    while (pool.length) {
+      const prevSource = result.length
+        ? result[result.length - 1].source_id
+        : initialPrevSource;
+      const idx = prevSource
+        ? pool.findIndex((a) => a.source_id !== prevSource)
+        : 0;
+      if (idx !== -1) {
+        result.push(pool.splice(idx, 1)[0]);
+      } else {
+        const item = pool.shift();
+        let inserted = false;
+        for (let i = 0; i < result.length; i++) {
+          const left = i > 0 ? result[i - 1].source_id : initialPrevSource;
+          const right = result[i].source_id;
+          if (left !== item.source_id && right !== item.source_id) {
+            result.splice(i, 0, item);
+            inserted = true;
+            break;
+          }
+        }
+        if (!inserted) result.push(item);
+      }
+    }
+    return result;
+  }
+
+  function buildDailyDeck(eligiblePool, eraMode, existingArticles = []) {
     const modeConfig = ERA_MODES[eraMode] || ERA_MODES.balanced;
     const picked = [];
-    const pickedIds = new Set();
-    const usedSources = new Set();
+    const pickedIds = new Set(existingArticles.map((a) => a.id));
+    const sourceCounts = new Map();
+    const eraCounts = { recent: 0, mid: 0, classic: 0 };
 
-    const pickFromPool = (pool, count, uniqueSource) => {
-      let remaining = pool.filter((a) => !pickedIds.has(a.id) && (!uniqueSource || !usedSources.has(a.source_id)));
-      for (let i = 0; i < count && remaining.length > 0; i++) {
+    for (const a of existingArticles) {
+      sourceCounts.set(a.source_id, (sourceCounts.get(a.source_id) || 0) + 1);
+      if (eraCounts[a.era] !== undefined) eraCounts[a.era] += 1;
+    }
+
+    const targetAdd = Math.max(0, DECK_SIZE - existingArticles.length);
+    if (targetAdd === 0) return existingArticles.map((a) => a.id);
+
+    const pickFromPool = (pool, count, maxPerSource) => {
+      let added = 0;
+      while (added < count && picked.length < targetAdd) {
+        const remaining = pool.filter((a) => {
+          if (pickedIds.has(a.id)) return false;
+          return (sourceCounts.get(a.source_id) || 0) < maxPerSource;
+        });
+        if (!remaining.length) break;
         const chosen = weightedPickOne(remaining);
         if (!chosen) break;
         picked.push(chosen);
         pickedIds.add(chosen.id);
-        usedSources.add(chosen.source_id);
-        remaining = remaining.filter((a) => a.id !== chosen.id && (!uniqueSource || a.source_id !== chosen.source_id));
+        sourceCounts.set(chosen.source_id, (sourceCounts.get(chosen.source_id) || 0) + 1);
+        if (eraCounts[chosen.era] !== undefined) eraCounts[chosen.era] += 1;
+        added += 1;
       }
     };
 
     if (modeConfig.quotas) {
-      // Pass 1: Fill exact era quotas with unique sources
+      // Pass 1: Fill remaining era quotas with unique sources (max 1 per source)
       const eraOrder = cryptoShuffle(['recent', 'mid', 'classic']);
       for (const era of eraOrder) {
-        const quota = modeConfig.quotas[era] || 0;
+        const quota = Math.max(0, (modeConfig.quotas[era] || 0) - (eraCounts[era] || 0));
         if (quota > 0) {
           const eraPool = eligiblePool.filter((a) => a.era === era);
-          pickFromPool(eraPool, quota, true);
+          pickFromPool(eraPool, quota, 1);
         }
       }
-      // Pass 2: Auto-backfill shortfall from other eras, keeping unique sources
-      if (picked.length < DECK_SIZE) {
-        pickFromPool(eligiblePool, DECK_SIZE - picked.length, true);
+      // Pass 2: Backfill any shortfall across all eras while keeping unique sources
+      if (picked.length < targetAdd) {
+        pickFromPool(eligiblePool, targetAdd - picked.length, 1);
+      }
+      // Pass 3: If distinct sources < DECK_SIZE, relax per-source cap gradually (2, 3, ...)
+      for (let cap = 2; cap <= DECK_SIZE && picked.length < targetAdd; cap++) {
+        const beforeCap = picked.length;
+        for (const era of cryptoShuffle(['recent', 'mid', 'classic'])) {
+          const quota = Math.max(0, (modeConfig.quotas[era] || 0) - (eraCounts[era] || 0));
+          if (quota > 0) {
+            const eraPool = eligiblePool.filter((a) => a.era === era);
+            pickFromPool(eraPool, quota, cap);
+          }
+        }
+        if (picked.length < targetAdd) {
+          pickFromPool(eligiblePool, targetAdd - picked.length, cap);
+        }
+        if (picked.length === beforeCap) break;
       }
     } else {
-      // 100% random mode: unique sources first
-      pickFromPool(eligiblePool, DECK_SIZE, true);
+      // 100% random mode: unique sources first, then gradually relax cap
+      for (let cap = 1; cap <= DECK_SIZE && picked.length < targetAdd; cap++) {
+        const beforeCap = picked.length;
+        pickFromPool(eligiblePool, targetAdd - picked.length, cap);
+        if (picked.length === beforeCap) break;
+      }
     }
 
-    // Pass 3: Only allow duplicate source_id if distinct available sources < 6
-    if (picked.length < DECK_SIZE) {
-      pickFromPool(eligiblePool, DECK_SIZE - picked.length, false);
-    }
+    const lastExistingSource = existingArticles.length
+      ? existingArticles[existingArticles.length - 1].source_id
+      : null;
+    const orderedAdded = orderAvoidingConsecutiveSources(picked, lastExistingSource);
 
-    return cryptoShuffle(picked).map((a) => a.id);
+    return [
+      ...existingArticles.map((a) => a.id),
+      ...orderedAdded.map((a) => a.id)
+    ];
   }
 
   function getOrCreateDailyDeck(forceReroll = false) {
@@ -768,6 +862,15 @@
       ids = buildDailyDeck(eligible, ui.eraMode);
       dailyDeckCache.decks[key] = ids;
       saveDailyDeckCache();
+    } else if (ids.length < DECK_SIZE) {
+      const existingSet = new Set(ids);
+      const hasMoreEligible = eligible.some((a) => !existingSet.has(a.id));
+      if (hasMoreEligible) {
+        const existingArticles = ids.map((id) => articleById.get(id)).filter(Boolean);
+        ids = buildDailyDeck(eligible, ui.eraMode, existingArticles);
+        dailyDeckCache.decks[key] = ids;
+        saveDailyDeckCache();
+      }
     }
 
     return ids.map((id) => articleById.get(id)).filter(Boolean);
@@ -782,15 +885,22 @@
 
     const remainingIds = currentIds.filter((id) => id !== hiddenId && !userState.hiddenIds[id]);
     const existingSet = new Set(remainingIds);
-    const usedSources = new Set(remainingIds.map((id) => articleById.get(id)?.source_id).filter(Boolean));
+    const sourceCounts = new Map();
+    for (const id of remainingIds) {
+      const s = articleById.get(id)?.source_id;
+      if (s) sourceCounts.set(s, (sourceCounts.get(s) || 0) + 1);
+    }
 
     const eligible = getFilteredArticles({ includeRead: false, includeHidden: false, ignoreSearch: true })
       .filter((a) => !existingSet.has(a.id));
 
-    let pool = eligible.filter((a) => !usedSources.has(a.source_id));
-    if (!pool.length) pool = eligible;
+    let pool = [];
+    if (eligible.length) {
+      const minCount = Math.min(...eligible.map((a) => sourceCounts.get(a.source_id) || 0));
+      pool = eligible.filter((a) => (sourceCounts.get(a.source_id) || 0) === minCount);
+    }
 
-    const replacement = weightedPickOne(pool);
+    const replacement = weightedPickOne(pool.length ? pool : eligible);
     if (replacement) remainingIds.push(replacement.id);
 
     dailyDeckCache.decks[key] = remainingIds;
@@ -1088,12 +1198,21 @@
   // =========================================================================
   function setSyncStatus(status, label, modalMessage = null, modalKind = '') {
     const dot = document.getElementById('sync-dot');
+    const drawerDot = document.getElementById('drawer-sync-dot');
     const btn = document.getElementById('btn-open-sync');
+    const drawerBtn = document.getElementById('btn-drawer-sync');
     if (dot) dot.dataset.status = status;
-    if (btn && label) {
+    if (drawerDot) drawerDot.dataset.status = status;
+    if (label) {
       const statusText = `Cài đặt & Đồng bộ: ${label}`;
-      btn.title = statusText;
-      btn.setAttribute('aria-label', statusText);
+      if (btn) {
+        btn.title = statusText;
+        btn.setAttribute('aria-label', statusText);
+      }
+      if (drawerBtn) {
+        drawerBtn.title = statusText;
+        drawerBtn.setAttribute('aria-label', statusText);
+      }
     }
 
     if (modalMessage !== null) {
@@ -1327,14 +1446,19 @@
     const updatedEl = document.getElementById('stat-updated');
     const hiddenLabel = document.getElementById('hidden-count-label');
 
-    if (streakEl) streakEl.textContent = `${streak.current} ngày`;
-    if (readEl) readEl.textContent = `${Object.keys(userState.readIds).length} bài`;
+    const streakText = `${streak.current} ngày`;
+    const readText = `${Object.keys(userState.readIds).length} bài`;
+    const dateStr = catalogMeta.updatedAt ? formatDisplayDate(catalogMeta.updatedAt) : 'Mới nhất';
+    const suffix = catalogMeta.isFallback ? ' (dữ liệu mẫu)' : ` · ${articles.length} bài`;
+    const updatedText = `${dateStr}${suffix}`;
 
-    if (updatedEl) {
-      const dateStr = catalogMeta.updatedAt ? formatDisplayDate(catalogMeta.updatedAt) : 'Mới nhất';
-      const suffix = catalogMeta.isFallback ? ' (dữ liệu mẫu)' : ` · ${articles.length} bài`;
-      updatedEl.textContent = `${dateStr}${suffix}`;
-    }
+    if (streakEl) streakEl.textContent = streakText;
+    if (readEl) readEl.textContent = readText;
+    if (updatedEl) updatedEl.textContent = updatedText;
+
+    document.querySelectorAll('[data-stat="streak"]').forEach((el) => { el.textContent = streakText; });
+    document.querySelectorAll('[data-stat="read-count"]').forEach((el) => { el.textContent = readText; });
+    document.querySelectorAll('[data-stat="updated"]').forEach((el) => { el.textContent = updatedText; });
 
     if (hiddenLabel) hiddenLabel.textContent = String(Object.keys(userState.hiddenIds).length);
 
@@ -1348,6 +1472,71 @@
     if (badgeExplore) badgeExplore.textContent = String(exploreCount);
     if (badgeSaved) badgeSaved.textContent = String(savedCount);
     if (badgeVocab) badgeVocab.textContent = String(userState.vocab.length);
+
+    document.querySelectorAll('[data-badge="explore"]').forEach((el) => { el.textContent = String(exploreCount); });
+    document.querySelectorAll('[data-badge="saved"]').forEach((el) => { el.textContent = String(savedCount); });
+    document.querySelectorAll('[data-badge="vocab"]').forEach((el) => { el.textContent = String(userState.vocab.length); });
+  }
+
+  function updateTodayBadge(count) {
+    const str = String(count);
+    const badgeToday = document.getElementById('badge-today');
+    if (badgeToday) badgeToday.textContent = str;
+    document.querySelectorAll('[data-badge="today"]').forEach((el) => { el.textContent = str; });
+  }
+
+  function wrapRevealWords(text, startDelayMs, stepMs, maxDelayMs) {
+    const tokens = String(text ?? '').split(/(\s+)/);
+    let wordIndex = 0;
+    return tokens.map((token) => {
+      if (!token) return '';
+      if (/^\s+$/.test(token)) return token;
+      const delay = Math.min(maxDelayMs, startDelayMs + wordIndex * stepMs);
+      wordIndex += 1;
+      return `<span class="reveal-word" style="--w-delay:${delay}ms">${escapeHtml(token)}</span>`;
+    }).join('');
+  }
+
+  function resetCardRevealMemory() {
+    revealedCardKeys.clear();
+  }
+
+  function ensureCardRevealObserver() {
+    if (cardRevealObserver || !('IntersectionObserver' in window)) return cardRevealObserver;
+    cardRevealObserver = new IntersectionObserver((entries, obs) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const card = entry.target;
+        obs.unobserve(card);
+        const key = card.dataset.revealKey;
+        if (key) revealedCardKeys.add(key);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!card.isConnected) return;
+            card.classList.add('is-revealed');
+            setTimeout(() => {
+              if (card.isConnected) {
+                card.classList.remove('reveal-card', 'is-revealed');
+              }
+            }, 1050);
+          });
+        });
+      }
+    }, {
+      rootMargin: '0px 0px -24px 0px',
+      threshold: 0.06
+    });
+    return cardRevealObserver;
+  }
+
+  function observeRevealCards(container) {
+    if (!container) return;
+    if (!isTextRevealActive()) return;
+    const obs = ensureCardRevealObserver();
+    if (!obs) return;
+    container.querySelectorAll('.article-card.reveal-card').forEach((card) => {
+      obs.observe(card);
+    });
   }
 
   function renderArticleCard(article) {
@@ -1357,6 +1546,20 @@
     const vibeInfo = VIBE_MAP[article.vibe] || VIBE_MAP['everyday-wonder'];
     const eraLabel = ERA_LABELS[article.era] || 'Cận đại';
     const eraText = article._year ? `${eraLabel} · ${article._year}` : eraLabel;
+    const summaryText = article.summary || 'Mở bài gốc để khám phá chi tiết câu chuyện này.';
+
+    const revealKey = `${ui.tab}:${article.id}`;
+    const shouldReveal = isTextRevealActive() && !revealedCardKeys.has(revealKey);
+
+    let titleHtml = escapeHtml(article.title);
+    let summaryHtml = escapeHtml(summaryText);
+
+    if (shouldReveal) {
+      const titleWordCount = article.title.trim().split(/\s+/).filter(Boolean).length;
+      titleHtml = wrapRevealWords(article.title, 20, 30, 480);
+      const summaryStart = Math.min(200, 30 + titleWordCount * 16);
+      summaryHtml = wrapRevealWords(summaryText, summaryStart, 28, 620);
+    }
 
     const imgHtml = article.image
       ? `<img class="card-img" src="${escapeHtml(article.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
@@ -1370,8 +1573,14 @@
       ? '<span class="media-pill media-pill-read">✓ Đã đọc</span>'
       : '';
 
+    const cardClasses = [
+      'article-card',
+      isRead ? 'is-read' : '',
+      shouldReveal ? 'reveal-card' : ''
+    ].filter(Boolean).join(' ');
+
     return `
-      <article class="article-card ${isRead ? 'is-read' : ''}" data-article-id="${escapeHtml(article.id)}">
+      <article class="${cardClasses}" data-article-id="${escapeHtml(article.id)}"${shouldReveal ? ` data-reveal-key="${escapeHtml(revealKey)}"` : ''}>
         <div class="card-media">
           <div class="card-banner vibe-${escapeHtml(article.vibe)}" aria-hidden="true">
             <span class="banner-vibe">${escapeHtml(vibeInfo.label)}</span>
@@ -1392,10 +1601,10 @@
           </div>
 
           <h3 class="card-title">
-            <a href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)}</a>
+            <a href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer">${titleHtml}</a>
           </h3>
 
-          <p class="card-summary">${escapeHtml(article.summary || 'Mở bài gốc để khám phá chi tiết câu chuyện này.')}</p>
+          <p class="card-summary">${summaryHtml}</p>
 
           <div class="card-actions">
             <div class="card-actions-primary">
@@ -1426,7 +1635,6 @@
     const grid = document.getElementById('today-grid');
     const metaEl = document.getElementById('today-meta');
     const noticeEl = document.getElementById('today-notice');
-    const badgeToday = document.getElementById('badge-today');
     if (!grid) return;
 
     const todayLabel = new Date().toLocaleDateString('vi-VN', {
@@ -1439,7 +1647,7 @@
     const query = ui.search.trim();
     if (query) {
       const matches = getFilteredArticles({ includeRead: true, includeHidden: false });
-      const shown = matches.slice(0, 12);
+      const shown = matches.slice(0, DECK_SIZE);
       if (metaEl) metaEl.textContent = `Kết quả tìm kiếm cho "${query}" (${matches.length} bài)`;
       if (noticeEl) {
         noticeEl.hidden = false;
@@ -1448,16 +1656,17 @@
           <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-today-search">Về Thực đơn Hôm nay</button>
         `;
       }
-      if (badgeToday) badgeToday.textContent = String(shown.length);
+      updateTodayBadge(shown.length);
       grid.innerHTML = shown.length
         ? shown.map(renderArticleCard).join('')
         : `<div class="empty-state"><h3>Không tìm thấy bài phù hợp</h3><p>Hãy thử từ khóa khác hoặc mở rộng bộ lọc phía trên.</p></div>`;
+      observeRevealCards(grid);
       return;
     }
 
     const deck = getOrCreateDailyDeck(false);
     const readInDeck = deck.filter((a) => userState.readIds[a.id]).length;
-    if (badgeToday) badgeToday.textContent = String(deck.length);
+    updateTodayBadge(deck.length);
 
     if (metaEl) {
       metaEl.textContent = `${todayLabel} · ${readInDeck}/${deck.length} bài đã đọc · Cố định trong ngày`;
@@ -1488,6 +1697,7 @@
     }
 
     grid.innerHTML = deck.map(renderArticleCard).join('');
+    observeRevealCards(grid);
   }
 
   function renderExploreTab() {
@@ -1531,6 +1741,7 @@
     }
 
     grid.innerHTML = pageItems.map(renderArticleCard).join('');
+    observeRevealCards(grid);
     renderPagination(pagEl, ui.explorePage, totalPages);
   }
 
@@ -1578,6 +1789,7 @@
     }
 
     grid.innerHTML = savedArticles.map(renderArticleCard).join('');
+    observeRevealCards(grid);
   }
 
   function renderVocabTab() {
@@ -1661,8 +1873,8 @@
     if (clearSearchBtn) clearSearchBtn.hidden = !ui.search;
     if (filterBar) filterBar.hidden = ui.tab === 'vocab';
 
-    // Tab panels visibility
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
+    // Tab panels visibility (sync both main header nav & compact drawer nav)
+    document.querySelectorAll('.nav-tab[data-tab]').forEach((btn) => {
       const active = btn.dataset.tab === ui.tab;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
@@ -1850,11 +2062,11 @@
   }
 
   function positionFontMenu() {
-    const btn = document.getElementById('btn-font-switcher');
+    const anchor = document.getElementById(ui.fontMenuAnchorId) || document.getElementById('btn-font-switcher');
     const menu = document.getElementById('font-menu');
-    if (!btn || !menu || menu.hidden) return;
+    if (!anchor || !menu || menu.hidden) return;
 
-    const rect = btn.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
     const margin = 12;
 
@@ -1873,15 +2085,16 @@
     menu.style.top = `${Math.round(top)}px`;
   }
 
-  function openFontMenu() {
+  function openFontMenu(anchorId = 'btn-font-switcher') {
     const btn = document.getElementById('btn-font-switcher');
     const menu = document.getElementById('font-menu');
-    if (!btn || !menu) return;
+    if (!menu) return;
 
+    ui.fontMenuAnchorId = anchorId;
     closeGeminiMenu();
     renderFontOptions();
     menu.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
+    if (btn && anchorId === 'btn-font-switcher') btn.setAttribute('aria-expanded', 'true');
     positionFontMenu();
   }
 
@@ -1892,11 +2105,125 @@
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
-  function toggleFontMenu() {
+  function toggleFontMenu(anchorId = 'btn-font-switcher') {
     const menu = document.getElementById('font-menu');
     if (!menu) return;
-    if (menu.hidden) openFontMenu();
+    if (menu.hidden) openFontMenu(anchorId);
     else closeFontMenu();
+  }
+
+  function setCompactBarVisible(visible) {
+    const bar = document.getElementById('compact-bar');
+    if (!bar || ui.compactBarVisible === visible) return;
+    ui.compactBarVisible = visible;
+    bar.classList.toggle('is-visible', visible);
+    bar.setAttribute('aria-hidden', String(!visible));
+
+    const homeBtn = document.getElementById('btn-compact-home');
+    const toggleBtn = document.getElementById('btn-compact-toggle');
+    if (homeBtn) homeBtn.tabIndex = visible ? 0 : -1;
+    if (toggleBtn) toggleBtn.tabIndex = visible ? 0 : -1;
+
+    if (!visible && ui.compactDrawerOpen) {
+      closeCompactDrawer();
+    }
+  }
+
+  function openCompactDrawer() {
+    const drawer = document.getElementById('compact-drawer');
+    const backdrop = document.getElementById('compact-drawer-backdrop');
+    const toggleBtn = document.getElementById('btn-compact-toggle');
+    if (!drawer) return;
+
+    closeGeminiMenu();
+    closeFontMenu();
+    ui.compactDrawerOpen = true;
+    drawer.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    if (backdrop) {
+      backdrop.classList.add('is-open');
+      backdrop.setAttribute('aria-hidden', 'false');
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', 'true');
+      toggleBtn.setAttribute('aria-label', 'Thu gọn bảng điều khiển');
+      toggleBtn.title = 'Thu gọn bảng điều khiển';
+    }
+  }
+
+  function closeCompactDrawer() {
+    const drawer = document.getElementById('compact-drawer');
+    const backdrop = document.getElementById('compact-drawer-backdrop');
+    const toggleBtn = document.getElementById('btn-compact-toggle');
+    ui.compactDrawerOpen = false;
+    if (drawer) {
+      drawer.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+    }
+    if (backdrop) {
+      backdrop.classList.remove('is-open');
+      backdrop.setAttribute('aria-hidden', 'true');
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-label', 'Mở bảng điều khiển');
+      toggleBtn.title = 'Mở bảng điều khiển';
+    }
+  }
+
+  function toggleCompactDrawer() {
+    if (ui.compactDrawerOpen) closeCompactDrawer();
+    else openCompactDrawer();
+  }
+
+  function setupCompactHeaderObserver() {
+    const sentinel = document.getElementById('header-sentinel');
+    if (sentinel && 'IntersectionObserver' in window) {
+      const headerObs = new IntersectionObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const scrolledPast = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+        setCompactBarVisible(scrolledPast);
+      }, { threshold: 0 });
+      headerObs.observe(sentinel);
+      return;
+    }
+
+    let rafPending = false;
+    window.addEventListener('scroll', () => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        setCompactBarVisible(window.scrollY > 140);
+      });
+    }, { passive: true });
+  }
+
+  function applyTextRevealSetting(enabled, { persist = true, rerender = false } = {}) {
+    ui.textReveal = Boolean(enabled);
+    const fontToggle = document.getElementById('font-reveal-toggle');
+    const drawerToggle = document.getElementById('drawer-reveal-toggle');
+    if (fontToggle) fontToggle.checked = ui.textReveal;
+    if (drawerToggle) drawerToggle.checked = ui.textReveal;
+
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.TEXT_REVEAL, ui.textReveal ? 'on' : 'off');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (!ui.textReveal && cardRevealObserver) {
+      cardRevealObserver.disconnect();
+      cardRevealObserver = null;
+    }
+
+    if (rerender) {
+      resetCardRevealMemory();
+      renderAll();
+    }
   }
 
   function showToast(message, options = {}) {
@@ -1937,8 +2264,13 @@
   function applyTheme(theme) {
     const normalized = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', normalized);
+    const iconChar = normalized === 'dark' ? '☀' : '☾';
     const icon = document.getElementById('theme-icon');
-    if (icon) icon.textContent = normalized === 'dark' ? '☀' : '☾';
+    const drawerIcon = document.getElementById('drawer-theme-icon');
+    const drawerLabel = document.getElementById('drawer-theme-label');
+    if (icon) icon.textContent = iconChar;
+    if (drawerIcon) drawerIcon.textContent = iconChar;
+    if (drawerLabel) drawerLabel.textContent = normalized === 'dark' ? 'Chế độ sáng' : 'Chế độ tối';
     try {
       localStorage.setItem(STORAGE_KEYS.THEME, normalized);
     } catch {
@@ -1972,9 +2304,75 @@
       saveUserState(false);
       closeGeminiMenu();
       closeFontMenu();
+      closeCompactDrawer();
+      resetCardRevealMemory();
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+
+    // Compact header bar actions
+    document.getElementById('btn-compact-home')?.addEventListener('click', () => {
+      closeCompactDrawer();
+      closeGeminiMenu();
+      closeFontMenu();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    document.getElementById('btn-compact-toggle')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleCompactDrawer();
+    });
+
+    document.getElementById('compact-drawer-backdrop')?.addEventListener('click', closeCompactDrawer);
+
+    document.querySelector('.compact-nav')?.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('.nav-tab[data-tab]');
+      if (!tabBtn) return;
+      const nextTab = tabBtn.dataset.tab;
+      closeCompactDrawer();
+      closeGeminiMenu();
+      if (ui.tab !== nextTab) {
+        ui.tab = nextTab;
+        resetCardRevealMemory();
+        renderAll();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    document.getElementById('btn-drawer-font')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeCompactDrawer();
+      openFontMenu('btn-compact-toggle');
+    });
+
+    document.getElementById('btn-drawer-sync')?.addEventListener('click', () => {
+      closeCompactDrawer();
+      openSyncModal();
+    });
+
+    document.getElementById('btn-drawer-theme')?.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      applyTheme(current === 'light' ? 'dark' : 'light');
+    });
+
+    // Editorial Reveal Mode toggles (sync between font menu & compact drawer)
+    const handleRevealToggleChange = (e) => {
+      const enabled = e.target.checked;
+      applyTextRevealSetting(enabled, { persist: true, rerender: true });
+      showToast(enabled ? 'Đã bật Hiệu ứng chữ' : 'Đã tắt Hiệu ứng chữ');
+    };
+    document.getElementById('font-reveal-toggle')?.addEventListener('change', handleRevealToggleChange);
+    document.getElementById('drawer-reveal-toggle')?.addEventListener('change', handleRevealToggleChange);
+
+    if (reducedMotionMql && typeof reducedMotionMql.addEventListener === 'function') {
+      reducedMotionMql.addEventListener('change', () => {
+        if (reducedMotionMql.matches) {
+          document.querySelectorAll('.article-card.reveal-card').forEach((card) => {
+            card.classList.remove('reveal-card', 'is-revealed');
+          });
+        }
+      });
+    }
 
     // Theme toggle
     document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
@@ -1985,7 +2383,7 @@
     // Font switcher menu
     document.getElementById('btn-font-switcher')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleFontMenu();
+      toggleFontMenu('btn-font-switcher');
     });
 
     document.getElementById('btn-close-font-menu')?.addEventListener('click', closeFontMenu);
@@ -2004,6 +2402,7 @@
       if (!tabBtn) return;
       ui.tab = tabBtn.dataset.tab;
       closeGeminiMenu();
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2013,6 +2412,7 @@
       if (!chip) return;
       ui.vibe = chip.dataset.vibe;
       ui.explorePage = 1;
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2020,6 +2420,7 @@
     document.getElementById('level-select')?.addEventListener('change', (e) => {
       ui.level = e.target.value;
       ui.explorePage = 1;
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2029,6 +2430,7 @@
       userState.prefs.freeOnly = ui.freeOnly;
       ui.explorePage = 1;
       saveUserState(true);
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2040,6 +2442,7 @@
       searchDebounceTimer = setTimeout(() => {
         ui.search = value;
         ui.explorePage = 1;
+        resetCardRevealMemory();
         renderAll();
       }, 140);
     });
@@ -2048,6 +2451,7 @@
       ui.search = '';
       if (searchInput) searchInput.value = '';
       ui.explorePage = 1;
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2056,11 +2460,13 @@
       ui.eraMode = ERA_MODES[e.target.value] ? e.target.value : 'balanced';
       userState.prefs.eraMode = ui.eraMode;
       saveUserState(true);
+      resetCardRevealMemory();
       renderAll();
     });
 
     document.getElementById('btn-reroll')?.addEventListener('click', () => {
       getOrCreateDailyDeck(true);
+      resetCardRevealMemory();
       renderAll();
       showToast('Đã xáo bài — Thực đơn mới đã sẵn sàng!');
     });
@@ -2069,12 +2475,14 @@
     document.getElementById('explore-sort-select')?.addEventListener('change', (e) => {
       ui.exploreSort = e.target.value;
       ui.explorePage = 1;
+      resetCardRevealMemory();
       renderExploreTab();
     });
 
     document.getElementById('show-read-toggle')?.addEventListener('change', (e) => {
       ui.exploreShowRead = e.target.checked;
       ui.explorePage = 1;
+      resetCardRevealMemory();
       renderAll();
     });
 
@@ -2082,6 +2490,7 @@
       const btn = e.target.closest('.page-btn');
       if (!btn || btn.disabled) return;
       ui.explorePage = Number(btn.dataset.page) || 1;
+      resetCardRevealMemory();
       renderExploreTab();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -2143,7 +2552,7 @@
       triggerGeminiPrompt(ui.geminiTargetId, item.dataset.geminiMode);
     });
 
-    // Close popovers on outside click
+    // Close popovers & drawer on outside click
     document.addEventListener('click', (e) => {
       const menu = document.getElementById('gemini-menu');
       if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-action="gemini"]')) {
@@ -2151,8 +2560,24 @@
       }
 
       const fontMenu = document.getElementById('font-menu');
-      if (fontMenu && !fontMenu.hidden && !fontMenu.contains(e.target) && !e.target.closest('#btn-font-switcher')) {
+      if (
+        fontMenu &&
+        !fontMenu.hidden &&
+        !fontMenu.contains(e.target) &&
+        !e.target.closest('#btn-font-switcher') &&
+        !e.target.closest('#btn-drawer-font')
+      ) {
         closeFontMenu();
+      }
+
+      const drawer = document.getElementById('compact-drawer');
+      if (
+        ui.compactDrawerOpen &&
+        drawer &&
+        !drawer.contains(e.target) &&
+        !e.target.closest('#btn-compact-toggle')
+      ) {
+        closeCompactDrawer();
       }
     });
 
@@ -2328,6 +2753,7 @@
       if (e.key === 'Escape') {
         closeGeminiMenu();
         closeFontMenu();
+        closeCompactDrawer();
         closeModal('vocab-modal');
         closeModal('sync-modal');
       }
@@ -2348,7 +2774,9 @@
   async function init() {
     applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
     applyFontPreset(document.documentElement.getAttribute('data-font') || DEFAULT_FONT_PRESET, false);
+    applyTextRevealSetting(ui.textReveal, { persist: false, rerender: false });
     bindEvents();
+    setupCompactHeaderObserver();
     refreshSyncStatusUi();
 
     await loadCatalog();

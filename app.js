@@ -26,40 +26,40 @@
       id: 'playfair',
       index: 1,
       display: 'Playfair Display',
-      body: 'Be Vietnam Pro',
+      body: 'Playfair Display',
       badge: 'Mặc định',
-      spec: 'Playfair Display (600 / 700 / italic 600) + Be Vietnam Pro (400–600)',
-      sub: 'Be Vietnam Pro · Cổ điển báo chí, đặt làm mặc định',
+      spec: 'Playfair Display (400–700 · toàn trang)',
+      sub: 'Áp dụng toàn trang · Cổ điển báo chí, đặt làm mặc định',
       hasItalic: true
     },
     {
       id: 'cormorant',
       index: 2,
       display: 'Cormorant Garamond',
-      body: 'Plus Jakarta Sans',
-      badge: 'Tiêu đề +10%',
-      spec: 'Cormorant Garamond (600 / 700 / italic 600 · +10%) + Plus Jakarta Sans (400–600)',
-      sub: 'Plus Jakarta Sans · Nét thanh, tăng cỡ tiêu đề ~10%',
+      body: 'Cormorant Garamond',
+      badge: 'Cỡ chữ +10%',
+      spec: 'Cormorant Garamond (500–700 · +10% toàn trang)',
+      sub: 'Áp dụng toàn trang · Nét thanh, tăng nhẹ cỡ chữ ~10%',
       hasItalic: true
     },
     {
       id: 'noto-serif',
       index: 3,
       display: 'Noto Serif Display',
-      body: 'Inter',
+      body: 'Noto Serif Display',
       badge: 'Đủ dấu Việt',
-      spec: 'Noto Serif Display (600 / 700 / italic 600) + Inter (400–600)',
-      sub: 'Inter · Tương phản sắc, thay Libre Bodoni để đủ dấu Việt',
+      spec: 'Noto Serif Display (400–700 · toàn trang)',
+      sub: 'Áp dụng toàn trang · Tương phản sắc, đủ dấu tiếng Việt',
       hasItalic: true
     },
     {
       id: 'prata',
       index: 4,
       display: 'Prata',
-      body: 'Be Vietnam Pro',
+      body: 'Prata',
       badge: 'Weight 400',
-      spec: 'Prata (400 chuẩn) + Be Vietnam Pro (400–600)',
-      sub: 'Be Vietnam Pro · Giữ đúng font-weight 400 cho tiêu đề',
+      spec: 'Prata (400 chuẩn · toàn trang)',
+      sub: 'Áp dụng toàn trang · Giữ đúng font-weight 400 nguyên bản',
       hasItalic: false
     }
   ];
@@ -2021,7 +2021,7 @@
             <span class="font-option-title">${preset.index}. ${escapeHtml(preset.display)}</span>
             <span class="font-option-badge">${escapeHtml(preset.badge)}</span>
           </span>
-          <span class="font-option-sub">+ ${escapeHtml(preset.sub)}</span>
+          <span class="font-option-sub">${escapeHtml(preset.sub)}</span>
         </button>
       `).join('');
     }

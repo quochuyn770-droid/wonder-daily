@@ -78,15 +78,11 @@
 
   const VIBE_MAP = Object.fromEntries(VIBES.map((v) => [v.id, v]));
 
-  const ERA_LABELS = {
-    recent: 'Mới',
-    mid: 'Cận đại',
-    classic: 'Kinh điển'
-  };
+  const VALID_ERAS = new Set(['recent', 'mid', 'classic']);
 
   const ERA_MODES = {
     balanced: { label: 'Cân bằng (30/35/35)', quotas: { recent: 6, mid: 7, classic: 7 } },
-    classic: { label: 'Ưu tiên bài cũ kinh điển (15/35/50)', quotas: { recent: 3, mid: 7, classic: 10 } },
+    classic: { label: 'Ưu tiên bài cũ (15/35/50)', quotas: { recent: 3, mid: 7, classic: 10 } },
     random: { label: '100% Ngẫu nhiên', quotas: null }
   };
 
@@ -659,7 +655,7 @@
     const vibe = VIBE_MAP[raw.vibe] ? raw.vibe : 'everyday-wonder';
     const level = ['B1-B2', 'B2-C1', 'C1-C2'].includes(raw.level) ? raw.level : 'B2-C1';
     const publishedAt = String(raw.published_at || '');
-    const era = ERA_LABELS[raw.era] ? raw.era : inferEra(publishedAt);
+    const era = VALID_ERAS.has(raw.era) ? raw.era : inferEra(publishedAt);
     const summary = String(raw.summary || '').trim();
     const image = safeHttpUrl(raw.image);
 
@@ -1544,8 +1540,9 @@
     const isSaved = Boolean(userState.bookmarks[article.id]);
     const isLiked = Boolean(userState.likedIds[article.id]);
     const vibeInfo = VIBE_MAP[article.vibe] || VIBE_MAP['everyday-wonder'];
-    const eraLabel = ERA_LABELS[article.era] || 'Cận đại';
-    const eraText = article._year ? `${eraLabel} · ${article._year}` : eraLabel;
+    const yearPill = article._year
+      ? `<span class="meta-pill era-${escapeHtml(article.era)}">${escapeHtml(String(article._year))}</span>`
+      : '';
     const summaryText = article.summary || 'Mở bài gốc để khám phá chi tiết câu chuyện này.';
 
     const revealKey = `${ui.tab}:${article.id}`;
@@ -1596,7 +1593,7 @@
         <div class="card-body">
           <div class="card-meta-row">
             <span class="source-tag">${escapeHtml(article.source_name)}</span>
-            <span class="meta-pill era-${escapeHtml(article.era)}">${escapeHtml(eraText)}</span>
+            ${yearPill}
             ${paidPill}
           </div>
 

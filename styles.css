@@ -1116,8 +1116,8 @@ canvas {
 .article-card.reveal-card {
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-              transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
               border-color var(--transition),
               background var(--transition);
 }
@@ -1134,8 +1134,8 @@ canvas {
 .article-card.reveal-card .reveal-word {
   opacity: 0;
   filter: blur(2px);
-  transition: opacity 0.26s ease-out var(--w-delay, 0ms),
-              filter 0.26s ease-out var(--w-delay, 0ms);
+  transition: opacity 0.38s ease-out var(--w-delay, 0ms),
+              filter 0.38s ease-out var(--w-delay, 0ms);
 }
 
 .article-card.reveal-card.is-revealed .reveal-word {

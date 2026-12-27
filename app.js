@@ -1518,7 +1518,7 @@
               if (card.isConnected) {
                 card.classList.remove('reveal-card', 'is-revealed');
               }
-            }, 1050);
+            }, 1550);
           });
         });
       }
@@ -1556,9 +1556,9 @@
 
     if (shouldReveal) {
       const titleWordCount = article.title.trim().split(/\s+/).filter(Boolean).length;
-      titleHtml = wrapRevealWords(article.title, 20, 30, 480);
-      const summaryStart = Math.min(200, 30 + titleWordCount * 16);
-      summaryHtml = wrapRevealWords(summaryText, summaryStart, 28, 620);
+      titleHtml = wrapRevealWords(article.title, 40, 46, 760);
+      const summaryStart = Math.min(340, 60 + titleWordCount * 26);
+      summaryHtml = wrapRevealWords(summaryText, summaryStart, 42, 980);
     }
 
     const imgHtml = article.image

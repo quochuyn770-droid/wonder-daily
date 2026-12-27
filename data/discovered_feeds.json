@@ -11,6 +11,184 @@
       "https://99percentinvisible.org/sitemap_index.xml"
     ]
   },
+  "aeon": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://aeon.co",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://assets.aeon.co/sitemaps/aeon/main.xml",
+      "https://assets.aeon.co/sitemaps/aeon/news.xml",
+      "https://assets.aeon.co/sitemaps/aeon/video.xml"
+    ]
+  },
+  "american-scientist": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.americanscientist.org",
+    "sitemap_checked": true,
+    "sitemaps": []
+  },
+  "atlas-obscura": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.atlasobscura.com/articles",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.atlasobscura.com/sitemaps/sitemap_index.xml.gz"
+    ]
+  },
+  "bbc-culture": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.bbc.com/culture",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.bbc.com/afrique/sitemap.xml",
+      "https://www.bbc.com/arabic/sitemap.xml",
+      "https://www.bbc.com/bbcx/audio_archive_sitemap.xml",
+      "https://www.bbc.com/bbcx/content_index_sitemap.xml",
+      "https://www.bbc.com/bbcx/index_sitemap.xml",
+      "https://www.bbc.com/bbcx/video_documentaries_sitemap.xml",
+      "https://www.bbc.com/bengali/sitemap.xml",
+      "https://www.bbc.com/burmese/sitemap.xml",
+      "https://www.bbc.com/gahuza/sitemap.xml",
+      "https://www.bbc.com/hausa/sitemap.xml",
+      "https://www.bbc.com/hindi/sitemap.xml",
+      "https://www.bbc.com/indonesia/sitemap.xml",
+      "https://www.bbc.com/mundo/sitemap.xml",
+      "https://www.bbc.com/pashto/sitemap.xml",
+      "https://www.bbc.com/persian/sitemap.xml",
+      "https://www.bbc.com/portuguese/sitemap.xml",
+      "https://www.bbc.com/russian/sitemap.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-video.xml",
+      "https://www.bbc.com/sitemaps/sitemap-com-ws-topics.xml",
+      "https://www.bbc.com/sitemaps/world-service-homepages.xml",
+      "https://www.bbc.com/sport/sitemap.xml",
+      "https://www.bbc.com/storyworks/sitemap.xml",
+      "https://www.bbc.com/swahili/sitemap.xml",
+      "https://www.bbc.com/tajik/sitemap.xml",
+      "https://www.bbc.com/turkce/sitemap.xml",
+      "https://www.bbc.com/ukchina/simp/sitemap.xml",
+      "https://www.bbc.com/ukrainian/sitemap.xml",
+      "https://www.bbc.com/urdu/sitemap.xml",
+      "https://www.bbc.com/uzbek/sitemap.xml",
+      "https://www.bbc.com/vietnamese/sitemap.xml",
+      "https://www.bbc.com/zhongwen/simp/sitemap.xml",
+      "https://www.bbc.com/zhongwen/trad/sitemap.xml"
+    ]
+  },
+  "bbc-future": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.bbc.com/future",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.bbc.com/afrique/sitemap.xml",
+      "https://www.bbc.com/arabic/sitemap.xml",
+      "https://www.bbc.com/bbcx/audio_archive_sitemap.xml",
+      "https://www.bbc.com/bbcx/content_index_sitemap.xml",
+      "https://www.bbc.com/bbcx/index_sitemap.xml",
+      "https://www.bbc.com/bbcx/video_documentaries_sitemap.xml",
+      "https://www.bbc.com/bengali/sitemap.xml",
+      "https://www.bbc.com/burmese/sitemap.xml",
+      "https://www.bbc.com/gahuza/sitemap.xml",
+      "https://www.bbc.com/hausa/sitemap.xml",
+      "https://www.bbc.com/hindi/sitemap.xml",
+      "https://www.bbc.com/indonesia/sitemap.xml",
+      "https://www.bbc.com/mundo/sitemap.xml",
+      "https://www.bbc.com/pashto/sitemap.xml",
+      "https://www.bbc.com/persian/sitemap.xml",
+      "https://www.bbc.com/portuguese/sitemap.xml",
+      "https://www.bbc.com/russian/sitemap.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-video.xml",
+      "https://www.bbc.com/sitemaps/sitemap-com-ws-topics.xml",
+      "https://www.bbc.com/sitemaps/world-service-homepages.xml",
+      "https://www.bbc.com/sport/sitemap.xml",
+      "https://www.bbc.com/storyworks/sitemap.xml",
+      "https://www.bbc.com/swahili/sitemap.xml",
+      "https://www.bbc.com/tajik/sitemap.xml",
+      "https://www.bbc.com/turkce/sitemap.xml",
+      "https://www.bbc.com/ukchina/simp/sitemap.xml",
+      "https://www.bbc.com/ukrainian/sitemap.xml",
+      "https://www.bbc.com/urdu/sitemap.xml",
+      "https://www.bbc.com/uzbek/sitemap.xml",
+      "https://www.bbc.com/vietnamese/sitemap.xml",
+      "https://www.bbc.com/zhongwen/simp/sitemap.xml",
+      "https://www.bbc.com/zhongwen/trad/sitemap.xml"
+    ]
+  },
+  "bbc-travel": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.bbc.com/travel",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.bbc.com/afrique/sitemap.xml",
+      "https://www.bbc.com/arabic/sitemap.xml",
+      "https://www.bbc.com/bbcx/audio_archive_sitemap.xml",
+      "https://www.bbc.com/bbcx/content_index_sitemap.xml",
+      "https://www.bbc.com/bbcx/index_sitemap.xml",
+      "https://www.bbc.com/bbcx/video_documentaries_sitemap.xml",
+      "https://www.bbc.com/bengali/sitemap.xml",
+      "https://www.bbc.com/burmese/sitemap.xml",
+      "https://www.bbc.com/gahuza/sitemap.xml",
+      "https://www.bbc.com/hausa/sitemap.xml",
+      "https://www.bbc.com/hindi/sitemap.xml",
+      "https://www.bbc.com/indonesia/sitemap.xml",
+      "https://www.bbc.com/mundo/sitemap.xml",
+      "https://www.bbc.com/pashto/sitemap.xml",
+      "https://www.bbc.com/persian/sitemap.xml",
+      "https://www.bbc.com/portuguese/sitemap.xml",
+      "https://www.bbc.com/russian/sitemap.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive_video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-archive.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-mundo-video.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-news.xml",
+      "https://www.bbc.com/sitemaps/https-index-com-video.xml",
+      "https://www.bbc.com/sitemaps/sitemap-com-ws-topics.xml",
+      "https://www.bbc.com/sitemaps/world-service-homepages.xml",
+      "https://www.bbc.com/sport/sitemap.xml",
+      "https://www.bbc.com/storyworks/sitemap.xml",
+      "https://www.bbc.com/swahili/sitemap.xml",
+      "https://www.bbc.com/tajik/sitemap.xml",
+      "https://www.bbc.com/turkce/sitemap.xml",
+      "https://www.bbc.com/ukchina/simp/sitemap.xml",
+      "https://www.bbc.com/ukrainian/sitemap.xml",
+      "https://www.bbc.com/urdu/sitemap.xml",
+      "https://www.bbc.com/uzbek/sitemap.xml",
+      "https://www.bbc.com/vietnamese/sitemap.xml",
+      "https://www.bbc.com/zhongwen/simp/sitemap.xml",
+      "https://www.bbc.com/zhongwen/trad/sitemap.xml"
+    ]
+  },
+  "big-think": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://bigthink.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://bigthink.com/sitemap_index.xml"
+    ]
+  },
+  "biographic": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.biographic.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://biographic.com/sitemap_index.xml"
+    ]
+  },
   "damn-interesting": {
     "discovered_at": "2026-12-27",
     "feed_checked": true,
@@ -23,6 +201,256 @@
     "sitemap_checked": true,
     "sitemaps": [
       "https://www.damninteresting.com/sitemap.xml"
+    ]
+  },
+  "dense-discovery": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.densediscovery.com",
+    "sitemap_checked": true,
+    "sitemaps": []
+  },
+  "discover-mag": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.discovermagazine.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.discovermagazine.com/sitemap/sitemap.xml"
+    ]
+  },
+  "fix-the-news": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://fixthenews.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://fixthenews.com/sitemap.xml"
+    ]
+  },
+  "howstuffworks": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.howstuffworks.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.howstuffworks.com/sitemap.xml"
+    ]
+  },
+  "ieee-spectrum": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://spectrum.ieee.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://spectrum.ieee.org/sitemap.xml",
+      "https://spectrum.ieee.org/feeds/sitemaps/news_1.xml"
+    ]
+  },
+  "jstor-daily": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://daily.jstor.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://daily.jstor.org/sitemap_index.xml"
+    ]
+  },
+  "knowable": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://knowablemagazine.org",
+    "sitemap_checked": true,
+    "sitemaps": []
+  },
+  "kottke": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://kottke.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://kottke.org/sitemap.xml"
+    ]
+  },
+  "live-science": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.livescience.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.livescience.com/sitemap.xml",
+      "https://www.livescience.com/sitemap-news.xml"
+    ]
+  },
+  "mental-floss": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.mentalfloss.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.mentalfloss.com/feed-sitemap.xml",
+      "https://www.mentalfloss.com/news-sitemap.xml",
+      "https://www.mentalfloss.com/sitemap.xml"
+    ]
+  },
+  "mit-tech-review": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.technologyreview.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.technologyreview.com/news-sitemap.xml"
+    ]
+  },
+  "nautilus": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://nautil.us",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://nautil.us/sitemap.xml",
+      "https://nautil.us/news-sitemap.xml"
+    ]
+  },
+  "noema": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.noemamag.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.noemamag.com/sitemap_index.xml"
+    ]
+  },
+  "open-culture": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.openculture.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.openculture.com/sitemap.xml"
+    ]
+  },
+  "owid": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://ourworldindata.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://ourworldindata.org/sitemap.xml"
+    ]
+  },
+  "planetary-society": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.planetary.org/articles",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.planetary.org/sitemaps-1-sitemap.xml"
+    ]
+  },
+  "psyche": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://psyche.co",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://assets.psyche.co/sitemaps/psyche/main.xml",
+      "https://assets.psyche.co/sitemaps/psyche/news.xml",
+      "https://assets.psyche.co/sitemaps/psyche/video.xml"
+    ]
+  },
+  "quanta": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.quantamagazine.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.quantamagazine.org/sitemap.xml"
+    ]
+  },
+  "sapiens": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.sapiens.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.sapiens.org/sitemap_index.xml"
+    ]
+  },
+  "science-mag": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.science.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.science.org/sitemap_index.xml",
+      "https://www.science.org/sitemap-index-1.txt"
+    ]
+  },
+  "scientific-american": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.scientificamerican.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.scientificamerican.com/platform/syndication/sitemaps/"
+    ]
+  },
+  "smithsonian": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.smithsonianmag.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.smithsonianmag.com/sitemap.xml"
+    ]
+  },
+  "tedium": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://tedium.co",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://tedium.co/sitemap.xml"
+    ]
+  },
+  "the-conversation": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://theconversation.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://theconversation.com/sitemap.xml",
+      "https://theconversation.com/africa/sitemap_news.xml",
+      "https://theconversation.com/au/sitemap_news.xml",
+      "https://theconversation.com/br/sitemap_news.xml",
+      "https://theconversation.com/ca/sitemap_news.xml",
+      "https://theconversation.com/ca-fr/sitemap_news.xml",
+      "https://theconversation.com/catalan/sitemap_news.xml",
+      "https://theconversation.com/es/sitemap_news.xml",
+      "https://theconversation.com/europe/sitemap_news.xml",
+      "https://theconversation.com/fr/sitemap_news.xml",
+      "https://theconversation.com/global/sitemap_news.xml",
+      "https://theconversation.com/id/sitemap_news.xml",
+      "https://theconversation.com/nz/sitemap_news.xml",
+      "https://theconversation.com/uk/sitemap_news.xml",
+      "https://theconversation.com/us/sitemap_news.xml"
+    ]
+  },
+  "the-pudding": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://pudding.cool",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://pudding.cool/sitemap.xml"
+    ]
+  },
+  "themarginalian": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.themarginalian.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.themarginalian.org/wp-sitemap.xml"
+    ]
+  },
+  "wait-but-why": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://waitbutwhy.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://waitbutwhy.com/sitemap_index.xml"
+    ]
+  },
+  "works-in-progress": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://worksinprogress.co",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://worksinprogress.co/sitemap_index.xml"
+    ]
+  },
+  "world-history": {
+    "discovered_at": "2026-12-27",
+    "home_url": "https://www.worldhistory.org",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.worldhistory.org/sitemap.xml"
     ]
   }
 }

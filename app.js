@@ -128,16 +128,18 @@
     : null;
 
   // Playing-card deck deal & scroll-to-flip state (Today feed)
+  const CARD_FULL_VIEW_FLIP_DELAY_MS = 1000;
   let pendingDeckDeal = 'initial';
   let cardFlipObserver = null;
-  let deckBottomScrollBound = false;
-  let deckBottomScrollRaf = false;
+  let deckVisibilityListenersBound = false;
+  let deckVisibilityRaf = false;
   const deckFlipState = {
     active: false,
     signature: null,
     isDealing: false,
     runId: 0,
     flippedIds: new Set(),
+    pendingFlipTimers: new Map(),
     timers: [],
     rafs: []
   };
@@ -1557,9 +1559,26 @@
   // =========================================================================
   // PLAYING-CARD DECK STACK, DEAL & SCROLL-TO-FLIP (TODAY FEED)
   // =========================================================================
+  function clearCardFlipTimer(card) {
+    const timerId = deckFlipState.pendingFlipTimers.get(card);
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+      deckFlipState.pendingFlipTimers.delete(card);
+    }
+  }
+
+  function clearAllPendingFlipTimers() {
+    for (const timerId of deckFlipState.pendingFlipTimers.values()) {
+      clearTimeout(timerId);
+    }
+    deckFlipState.pendingFlipTimers.clear();
+  }
+
   function cancelDeckDealSequence() {
     deckFlipState.runId += 1;
     deckFlipState.isDealing = false;
+
+    clearAllPendingFlipTimers();
 
     for (const id of deckFlipState.timers) clearTimeout(id);
     deckFlipState.timers.length = 0;
@@ -1601,6 +1620,8 @@
     if (!card || !card.isConnected) return;
     if (!card.classList.contains('is-face-down')) return;
 
+    clearCardFlipTimer(card);
+
     const articleId = card.dataset.articleId;
     if (articleId) deckFlipState.flippedIds.add(articleId);
 
@@ -1641,67 +1662,104 @@
     scheduleDeckTimer(settleCard, 760);
   }
 
-  function flipVisibleCardsAtBottom() {
-    if (!deckFlipState.active || deckFlipState.isDealing || ui.tab !== 'today') return;
+  function isCardFullyVisible(card) {
+    if (!card || !card.isConnected) return false;
+    if (ui.compactDrawerOpen) return false;
+    if (document.querySelector('.modal-backdrop:not([hidden])')) return false;
+
+    const rect = card.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+
+    const compactBar = document.getElementById('compact-bar');
+    const topBound = ui.compactBarVisible ? (compactBar?.offsetHeight || 52) : 0;
+    const bottomBound = window.innerHeight;
+    const rightBound = window.innerWidth;
+    const tol = 1;
+
+    if (rect.left < -tol || rect.right > rightBound + tol) return false;
+
+    const availableHeight = bottomBound - topBound;
+    if (rect.height > availableHeight - 2) {
+      return rect.top <= topBound + 12 && rect.bottom >= bottomBound - 12;
+    }
+
+    return rect.top >= topBound - tol && rect.bottom <= bottomBound + tol;
+  }
+
+  function evaluateFullyVisibleCards() {
+    if (!deckFlipState.active || ui.tab !== 'today') return;
     const grid = document.getElementById('today-grid');
     if (!grid) return;
-    const docEl = document.documentElement;
-    if (window.scrollY + window.innerHeight < docEl.scrollHeight - 48) return;
 
     const runId = deckFlipState.runId;
-    const remaining = Array.from(grid.querySelectorAll('.article-card.is-playing-card.is-face-down'))
-      .filter((card) => {
-        const rect = card.getBoundingClientRect();
-        return rect.top < window.innerHeight - 16 && rect.bottom > 0;
-      });
+    const readyCards = Array.from(
+      grid.querySelectorAll('.article-card.is-playing-card.is-face-down:not(.is-stacked):not(.is-dealing)')
+    );
 
-    remaining.forEach((card, idx) => {
-      if (cardFlipObserver) cardFlipObserver.unobserve(card);
-      scheduleDeckTimer(() => flipPlayingCard(card, runId), 60 + idx * 90);
+    const newlyVisible = [];
+    for (const card of readyCards) {
+      if (isCardFullyVisible(card)) {
+        if (!deckFlipState.pendingFlipTimers.has(card)) {
+          newlyVisible.push(card);
+        }
+      } else {
+        clearCardFlipTimer(card);
+      }
+    }
+
+    for (const card of Array.from(deckFlipState.pendingFlipTimers.keys())) {
+      if (!card.isConnected || !card.classList.contains('is-face-down')) {
+        clearCardFlipTimer(card);
+      }
+    }
+
+    if (!newlyVisible.length) return;
+
+    newlyVisible.sort((a, b) => Number(a.dataset.cardIndex || 0) - Number(b.dataset.cardIndex || 0));
+    newlyVisible.forEach((card, batchIdx) => {
+      const delay = CARD_FULL_VIEW_FLIP_DELAY_MS + batchIdx * 60;
+      const timerId = setTimeout(() => {
+        deckFlipState.pendingFlipTimers.delete(card);
+        if (runId !== deckFlipState.runId) return;
+        if (!card.isConnected || !card.classList.contains('is-face-down')) return;
+        if (card.classList.contains('is-stacked') || card.classList.contains('is-dealing')) return;
+        if (!isCardFullyVisible(card)) return;
+        if (cardFlipObserver) cardFlipObserver.unobserve(card);
+        flipPlayingCard(card, runId);
+      }, delay);
+      deckFlipState.pendingFlipTimers.set(card, timerId);
     });
   }
 
-  function ensureBottomFlipListener() {
-    if (deckBottomScrollBound) return;
-    deckBottomScrollBound = true;
-    window.addEventListener('scroll', () => {
-      if (deckBottomScrollRaf) return;
-      deckBottomScrollRaf = true;
-      requestAnimationFrame(() => {
-        deckBottomScrollRaf = false;
-        flipVisibleCardsAtBottom();
-      });
-    }, { passive: true });
+  function scheduleDeckVisibilityCheck() {
+    if (deckVisibilityRaf) return;
+    deckVisibilityRaf = true;
+    requestAnimationFrame(() => {
+      deckVisibilityRaf = false;
+      evaluateFullyVisibleCards();
+    });
+  }
+
+  function ensureDeckVisibilityListeners() {
+    if (deckVisibilityListenersBound) return;
+    deckVisibilityListenersBound = true;
+    window.addEventListener('scroll', scheduleDeckVisibilityCheck, { passive: true });
+    window.addEventListener('resize', scheduleDeckVisibilityCheck, { passive: true });
   }
 
   function ensureCardFlipObserver(runId) {
     if (cardFlipObserver) return cardFlipObserver;
     if (!('IntersectionObserver' in window)) return null;
 
-    ensureBottomFlipListener();
+    ensureDeckVisibilityListeners();
     cardFlipObserver = new IntersectionObserver((entries, obs) => {
       if (runId !== deckFlipState.runId) {
         obs.disconnect();
         return;
       }
-      const entering = [];
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const card = entry.target;
-        obs.unobserve(card);
-        if (!card.isConnected || !card.classList.contains('is-face-down')) continue;
-        entering.push(card);
-      }
-      if (!entering.length) return;
-
-      entering.sort((a, b) => Number(a.dataset.cardIndex || 0) - Number(b.dataset.cardIndex || 0));
-      entering.forEach((card, batchIdx) => {
-        const delay = 70 + batchIdx * 95;
-        scheduleDeckTimer(() => flipPlayingCard(card, runId), delay);
-      });
+      if (entries.length) scheduleDeckVisibilityCheck();
     }, {
-      rootMargin: '0px 0px -48px 0px',
-      threshold: 0.14
+      threshold: [0, 0.25, 0.5, 0.75, 0.95, 1]
     });
 
     return cardFlipObserver;
@@ -1709,16 +1767,13 @@
 
   function observePlayingCardFlips(grid, cards, runId) {
     if (!grid || runId !== deckFlipState.runId) return;
+    ensureDeckVisibilityListeners();
     const obs = ensureCardFlipObserver(runId);
-    cards.forEach((card, idx) => {
+    cards.forEach((card) => {
       if (!card.isConnected || !card.classList.contains('is-face-down')) return;
-      if (obs) {
-        obs.observe(card);
-      } else {
-        scheduleDeckTimer(() => flipPlayingCard(card, runId), 80 + idx * 80);
-      }
+      if (obs) obs.observe(card);
     });
-    flipVisibleCardsAtBottom();
+    evaluateFullyVisibleCards();
   }
 
   function runDeckDealSequence(grid, mode) {
@@ -1845,7 +1900,7 @@
       if (runId !== deckFlipState.runId) return;
       deckFlipState.isDealing = false;
       grid.classList.remove('is-deck-stage');
-      flipVisibleCardsAtBottom();
+      evaluateFullyVisibleCards();
     }, totalFinishMs);
   }
 
@@ -2392,6 +2447,7 @@
     el.hidden = true;
     if (!document.querySelector('.modal-backdrop:not([hidden])')) {
       document.body.style.overflow = '';
+      scheduleDeckVisibilityCheck();
     }
   }
 
@@ -2605,6 +2661,7 @@
     if (!visible && ui.compactDrawerOpen) {
       closeCompactDrawer();
     }
+    scheduleDeckVisibilityCheck();
   }
 
   function openCompactDrawer() {
@@ -2616,6 +2673,7 @@
     closeGeminiMenu();
     closeFontMenu();
     ui.compactDrawerOpen = true;
+    clearAllPendingFlipTimers();
     drawer.classList.add('is-open');
     drawer.setAttribute('aria-hidden', 'false');
     if (backdrop) {
@@ -2647,6 +2705,7 @@
       toggleBtn.setAttribute('aria-label', 'Mở bảng điều khiển');
       toggleBtn.title = 'Mở bảng điều khiển';
     }
+    scheduleDeckVisibilityCheck();
   }
 
   function toggleCompactDrawer() {

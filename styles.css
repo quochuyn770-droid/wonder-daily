@@ -1197,8 +1197,14 @@ canvas {
   cursor: pointer;
 }
 
-.article-card.is-playing-card.is-face-down:not(.is-stacked):not(.is-dealing):hover {
-  transform: translateY(-3px);
+.article-card.is-playing-card.is-face-down:not(.is-stacked):not(.is-dealing):hover .card-face-back {
+  border-color: rgba(247, 228, 190, 0.52);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 240, 215, 0.2);
+}
+
+[data-theme="light"] .article-card.is-playing-card.is-face-down:not(.is-stacked):not(.is-dealing):hover .card-face-back {
+  border-color: rgba(128, 0, 32, 0.45);
+  box-shadow: 0 14px 30px rgba(32, 24, 18, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .article-card.is-playing-card.is-stacked,

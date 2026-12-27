@@ -13,6 +13,11 @@
   },
   "aeon": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://aeon.co/feed.rss",
+      "https://aeon.co/feed.atom"
+    ],
     "home_url": "https://aeon.co",
     "sitemap_checked": true,
     "sitemaps": [
@@ -29,6 +34,10 @@
   },
   "atlas-obscura": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.atlasobscura.com/feeds/latest"
+    ],
     "home_url": "https://www.atlasobscura.com/articles",
     "sitemap_checked": true,
     "sitemaps": [
@@ -37,6 +46,8 @@
   },
   "bbc-culture": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.bbc.com/culture",
     "sitemap_checked": true,
     "sitemaps": [
@@ -83,6 +94,8 @@
   },
   "bbc-future": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.bbc.com/future",
     "sitemap_checked": true,
     "sitemaps": [
@@ -129,6 +142,8 @@
   },
   "bbc-travel": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.bbc.com/travel",
     "sitemap_checked": true,
     "sitemaps": [
@@ -175,6 +190,10 @@
   },
   "big-think": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://bigthink.com/feed"
+    ],
     "home_url": "https://bigthink.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -183,6 +202,10 @@
   },
   "biographic": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.biographic.com/feed"
+    ],
     "home_url": "https://www.biographic.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -205,12 +228,18 @@
   },
   "dense-discovery": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.densediscovery.com/feed"
+    ],
     "home_url": "https://www.densediscovery.com",
     "sitemap_checked": true,
     "sitemaps": []
   },
   "discover-mag": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.discovermagazine.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -219,6 +248,10 @@
   },
   "fix-the-news": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://fixthenews.com/feed"
+    ],
     "home_url": "https://fixthenews.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -227,6 +260,8 @@
   },
   "howstuffworks": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.howstuffworks.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -235,6 +270,10 @@
   },
   "ieee-spectrum": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://spectrum.ieee.org/feeds/feed.rss"
+    ],
     "home_url": "https://spectrum.ieee.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -244,6 +283,10 @@
   },
   "jstor-daily": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://daily.jstor.org/feed"
+    ],
     "home_url": "https://daily.jstor.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -258,6 +301,10 @@
   },
   "kottke": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://feeds.kottke.org/main"
+    ],
     "home_url": "https://kottke.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -266,6 +313,10 @@
   },
   "live-science": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.livescience.com/feeds.xml"
+    ],
     "home_url": "https://www.livescience.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -275,6 +326,10 @@
   },
   "mental-floss": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.mentalfloss.com/feed"
+    ],
     "home_url": "https://www.mentalfloss.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -285,6 +340,10 @@
   },
   "mit-tech-review": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.technologyreview.com/feed"
+    ],
     "home_url": "https://www.technologyreview.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -293,6 +352,10 @@
   },
   "nautilus": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://nautil.us/feed"
+    ],
     "home_url": "https://nautil.us",
     "sitemap_checked": true,
     "sitemaps": [
@@ -302,14 +365,28 @@
   },
   "noema": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.noemamag.com/feed/"
+    ],
     "home_url": "https://www.noemamag.com",
     "sitemap_checked": true,
     "sitemaps": [
       "https://www.noemamag.com/sitemap_index.xml"
     ]
   },
+  "now-i-know": {
+    "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
+    "home_url": "https://nowiknow.com"
+  },
   "open-culture": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.openculture.com/feed"
+    ],
     "home_url": "https://www.openculture.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -318,6 +395,10 @@
   },
   "owid": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://ourworldindata.org/atom.xml"
+    ],
     "home_url": "https://ourworldindata.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -326,6 +407,8 @@
   },
   "planetary-society": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.planetary.org/articles",
     "sitemap_checked": true,
     "sitemaps": [
@@ -334,6 +417,11 @@
   },
   "psyche": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://psyche.co/feed.rss",
+      "https://psyche.co/feed.atom"
+    ],
     "home_url": "https://psyche.co",
     "sitemap_checked": true,
     "sitemaps": [
@@ -342,8 +430,20 @@
       "https://assets.psyche.co/sitemaps/psyche/video.xml"
     ]
   },
+  "public-domain-review": {
+    "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://publicdomainreview.org/rss.xml"
+    ],
+    "home_url": "https://publicdomainreview.org"
+  },
   "quanta": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.quantamagazine.org/feed"
+    ],
     "home_url": "https://www.quantamagazine.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -352,6 +452,10 @@
   },
   "sapiens": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.sapiens.org/feed"
+    ],
     "home_url": "https://www.sapiens.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -369,6 +473,10 @@
   },
   "scientific-american": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.scientificamerican.com/platform/syndication/rss/"
+    ],
     "home_url": "https://www.scientificamerican.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -377,6 +485,8 @@
   },
   "smithsonian": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://www.smithsonianmag.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -385,6 +495,10 @@
   },
   "tedium": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://feed.tedium.co/"
+    ],
     "home_url": "https://tedium.co",
     "sitemap_checked": true,
     "sitemaps": [
@@ -393,6 +507,8 @@
   },
   "the-conversation": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [],
     "home_url": "https://theconversation.com",
     "sitemap_checked": true,
     "sitemaps": [
@@ -415,6 +531,10 @@
   },
   "the-pudding": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://pudding.cool/feed"
+    ],
     "home_url": "https://pudding.cool",
     "sitemap_checked": true,
     "sitemaps": [
@@ -423,6 +543,10 @@
   },
   "themarginalian": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://feeds.feedburner.com/brainpickings/rss"
+    ],
     "home_url": "https://www.themarginalian.org",
     "sitemap_checked": true,
     "sitemaps": [
@@ -437,8 +561,20 @@
       "https://waitbutwhy.com/sitemap_index.xml"
     ]
   },
+  "what-if": {
+    "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://what-if.xkcd.com/feed.atom"
+    ],
+    "home_url": "https://what-if.xkcd.com"
+  },
   "works-in-progress": {
     "discovered_at": "2026-12-27",
+    "feed_checked": true,
+    "feeds": [
+      "https://worksinprogress.co/rss.xml"
+    ],
     "home_url": "https://worksinprogress.co",
     "sitemap_checked": true,
     "sitemaps": [

@@ -22,7 +22,6 @@ DATA_DIR = ROOT_DIR / "data"
 SOURCES_PATH = DATA_DIR / "sources.json"
 ARTICLES_PATH = DATA_DIR / "articles.json"
 DISCOVERED_FEEDS_PATH = DATA_DIR / "discovered_feeds.json"
-VOCAB_PREVIEW_JS_PATH = ROOT_DIR / "vocab-preview.js"
 
 DEFAULT_TIMEOUT = 10
 USER_AGENT = (
@@ -78,211 +77,8 @@ CURIOSITY_WORD_PATTERNS = tuple(
 YMD_RE = re.compile(r"\b((?:19|20)\d{2})-(\d{2})-(\d{2})\b")
 URL_DATE_RE = re.compile(r"/(19\d{2}|20\d{2})/(0[1-9]|1[0-2])(?:/(0[1-9]|[12]\d|3[01]))?(?:/|$)")
 TRACKING_IMAGE_HINTS = ("feedburner", "doubleclick", "pixel", "spacer", "1x1", "statcounter", "gravatar")
-VOCAB_WORD_RE = re.compile(r"\b[A-Za-z]{4,26}\b")
-VOCAB_LEVEL_PRIORITY = {"C2": 4, "C1": 3, "B2": 2}
-VOCAB_IRREGULAR_LEMMAS = {
-    "analyses": "analysis",
-    "arisen": "emerge",
-    "arose": "emerge",
-    "criteria": "criterion",
-    "diagnoses": "diagnosis",
-    "fungi": "fungus",
-    "hypotheses": "hypothesis",
-    "indices": "index",
-    "nuclei": "nucleus",
-    "overcame": "overcome",
-    "overridden": "override",
-    "overrode": "override",
-    "oversaw": "oversee",
-    "overseen": "oversee",
-    "phenomena": "phenomenon",
-    "stimuli": "stimulus",
-    "theses": "thesis",
-    "undertook": "undertake",
-    "undertaken": "undertake",
-    "upheld": "uphold",
-    "withheld": "withhold",
-    "withstood": "withstand",
-    "wrought": "forge",
-}
 
 _SESSION: requests.Session | None = None
-_VOCAB_LEXICON: tuple[dict[str, str], list[tuple[str, str, re.Pattern[str]]]] | None = None
-
-
-def _load_vocab_lexicon() -> tuple[dict[str, str], list[tuple[str, str, re.Pattern[str]]]]:
-    """Load curated IELTS/AWL lexicon from vocab-preview.js as single source of truth."""
-    global _VOCAB_LEXICON
-    if _VOCAB_LEXICON is not None:
-        return _VOCAB_LEXICON
-
-    words: dict[str, str] = {}
-    phrases: list[tuple[str, str, re.Pattern[str]]] = []
-
-    if VOCAB_PREVIEW_JS_PATH.exists():
-        try:
-            src = VOCAB_PREVIEW_JS_PATH.read_text(encoding="utf-8")
-
-            def parse_block(start_marker: str, end_marker: str) -> dict[str, str]:
-                s_idx = src.find(start_marker)
-                e_idx = src.find(end_marker)
-                if s_idx == -1 or e_idx == -1 or e_idx <= s_idx:
-                    return {}
-                chunk = src[s_idx + len(start_marker):e_idx]
-                b_start = chunk.find("{")
-                b_end = chunk.rfind("}")
-                if b_start == -1 or b_end == -1:
-                    return {}
-                raw_obj = json.loads(chunk[b_start:b_end + 1])
-                if not isinstance(raw_obj, dict):
-                    return {}
-                return {str(k).lower(): str(v).split("|", 1)[0] for k, v in raw_obj.items()}
-
-            words = parse_block("/*__VOCAB_WORDS_START__*/", "/*__VOCAB_WORDS_END__*/")
-            raw_phrases = parse_block("/*__VOCAB_PHRASES_START__*/", "/*__VOCAB_PHRASES_END__*/")
-            for phrase in sorted(raw_phrases.keys(), key=len, reverse=True):
-                pat = r"[\s-]+".join(re.escape(part) for part in re.split(r"[\s-]+", phrase) if part)
-                phrases.append((phrase, raw_phrases[phrase], re.compile(rf"\b{pat}\b", re.IGNORECASE)))
-        except Exception:
-            words = {}
-            phrases = []
-
-    _VOCAB_LEXICON = (words, phrases)
-    return _VOCAB_LEXICON
-
-
-def _lookup_curated_lemma(raw_lower: str, words: dict[str, str]) -> tuple[str, str] | None:
-    if raw_lower in words:
-        return raw_lower, words[raw_lower]
-    irr = VOCAB_IRREGULAR_LEMMAS.get(raw_lower)
-    if irr and irr in words:
-        return irr, words[irr]
-
-    cands: list[str] = []
-    if raw_lower.endswith("ies") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-3] + "y")
-    if raw_lower.endswith("es") and len(raw_lower) > 4:
-        cands.append(raw_lower[:-2])
-        cands.append(raw_lower[:-1])
-    if raw_lower.endswith("s") and not raw_lower.endswith("ss") and len(raw_lower) > 4:
-        cands.append(raw_lower[:-1])
-
-    if raw_lower.endswith("ied") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-3] + "y")
-    if raw_lower.endswith("ed") and len(raw_lower) > 4:
-        stem = raw_lower[:-2]
-        cands.append(stem)
-        cands.append(raw_lower[:-1])
-        if len(stem) >= 3 and stem[-1] == stem[-2]:
-            cands.append(stem[:-1])
-
-    if raw_lower.endswith("ing") and len(raw_lower) > 5:
-        stem = raw_lower[:-3]
-        cands.append(stem)
-        cands.append(stem + "e")
-        if len(stem) >= 3 and stem[-1] == stem[-2]:
-            cands.append(stem[:-1])
-        if raw_lower.endswith("ying"):
-            cands.append(raw_lower[:-4] + "ie")
-
-    if raw_lower.endswith("ily") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-3] + "y")
-    if raw_lower.endswith("ally") and len(raw_lower) > 6:
-        cands.append(raw_lower[:-2])
-        cands.append(raw_lower[:-4] + "ic")
-    if raw_lower.endswith("ly") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-2])
-        cands.append(raw_lower[:-2] + "e")
-        if raw_lower.endswith("bly"):
-            cands.append(raw_lower[:-1] + "e")
-
-    if raw_lower.endswith("ier") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-3] + "y")
-    if raw_lower.endswith("iest") and len(raw_lower) > 6:
-        cands.append(raw_lower[:-4] + "y")
-    if raw_lower.endswith("er") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-2])
-        cands.append(raw_lower[:-1])
-    if raw_lower.endswith("est") and len(raw_lower) > 6:
-        cands.append(raw_lower[:-3])
-        cands.append(raw_lower[:-2])
-
-    if "is" in raw_lower:
-        us = re.sub(r"is(e|ed|es|ing|ation)$", r"iz\1", raw_lower)
-        if us != raw_lower:
-            cands.append(us)
-    if raw_lower.endswith("our") and len(raw_lower) > 5:
-        cands.append(raw_lower[:-3] + "or")
-
-    for c in cands:
-        if c in words:
-            return c, words[c]
-    for c in cands:
-        if c.endswith("ise"):
-            z = c[:-3] + "ize"
-            if z in words:
-                return z, words[z]
-    return None
-
-
-def extract_article_vocab(
-    title: str,
-    raw_summary: str = "",
-    body_text: str = "",
-    source_name: str = "",
-    max_count: int = 5,
-) -> list[str]:
-    """Extract up to max_count verified IELTS/AWL/C1-C2 terms from full article text."""
-    words, phrases = _load_vocab_lexicon()
-    if not words and not phrases:
-        return []
-
-    head_text = f"{title}. {clean_html(raw_summary, max_len=240)}"
-    full_text = f"{title}. {clean_html(raw_summary, max_len=3500)} {clean_html(body_text, max_len=4500)}"
-    source_tokens = set(re.findall(r"[a-z]{3,}", (source_name or "").lower()))
-
-    scored: dict[str, tuple[float, bool]] = {}
-    phrase_parts: set[str] = set()
-
-    for phrase, level, pat in phrases:
-        if not pat.search(full_text):
-            continue
-        in_head = bool(pat.search(head_text))
-        score = 92.0 + VOCAB_LEVEL_PRIORITY.get(level, 2) * 12.0 + (8.0 if in_head else 0.0)
-        scored[phrase] = (score, True)
-        for part in re.split(r"[\s-]+", phrase):
-            phrase_parts.add(part)
-
-    for raw in VOCAB_WORD_RE.findall(full_text):
-        if raw.isupper():
-            continue
-        lower = raw.lower()
-        if lower in source_tokens:
-            continue
-        found = _lookup_curated_lemma(lower, words)
-        if not found:
-            continue
-        lemma, level = found
-        if lemma in source_tokens or lemma in phrase_parts or lower in phrase_parts:
-            continue
-        in_head = bool(re.search(rf"\b{re.escape(raw)}\b", head_text, re.IGNORECASE))
-        score = 84.0 + VOCAB_LEVEL_PRIORITY.get(level, 2) * 12.0 + (8.0 if in_head else 0.0) + min(len(lemma), 14) * 0.4
-        prev = scored.get(lemma)
-        if prev is None or score > prev[0]:
-            scored[lemma] = (score, False)
-
-    ranked = sorted(scored.items(), key=lambda kv: (kv[1][0], len(kv[0])), reverse=True)
-    picked: list[str] = []
-    phrase_count = 0
-    for term, (_, is_phrase) in ranked:
-        if len(picked) >= max_count:
-            break
-        if is_phrase and phrase_count >= 2 and len(ranked) > max_count:
-            continue
-        if is_phrase:
-            phrase_count += 1
-        picked.append(term)
-    return picked
 
 
 def get_session() -> requests.Session:
@@ -604,7 +400,6 @@ def build_article(
     summary: str = "",
     image: str = "",
     published_at: Any = "",
-    body_text: str = "",
 ) -> dict[str, Any] | None:
     """Normalize, filter, score, and package an article matching sample_articles.json schema."""
     norm_url = normalize_url(url)
@@ -627,15 +422,8 @@ def build_article(
     pub_ymd = parse_date_to_ymd(published_at) or extract_date_from_url(norm_url)
     era = classify_era(pub_ymd)
     score = compute_wonder_score(clean_title, clean_summary, image=clean_image, era=era)
-    vocab_terms = extract_article_vocab(
-        clean_title,
-        raw_summary=summary,
-        body_text=body_text,
-        source_name=str(source.get("name") or ""),
-        max_count=5,
-    )
 
-    article: dict[str, Any] = {
+    return {
         "id": make_article_id(norm_url),
         "title": clean_title,
         "url": norm_url,
@@ -650,9 +438,6 @@ def build_article(
         "era": era,
         "wonder_score": score,
     }
-    if vocab_terms:
-        article["vocab"] = vocab_terms
-    return article
 
 
 def load_sources(limit: int = 0) -> list[dict[str, Any]]:
@@ -850,10 +635,6 @@ def _merge_article_pair(old: dict[str, Any], new: dict[str, Any]) -> dict[str, A
         merged["image"] = new["image"]
     if not merged.get("published_at") and new.get("published_at"):
         merged["published_at"] = new["published_at"]
-    new_vocab = new.get("vocab")
-    old_vocab = merged.get("vocab")
-    if isinstance(new_vocab, list) and len(new_vocab) > (len(old_vocab) if isinstance(old_vocab, list) else 0):
-        merged["vocab"] = new_vocab
 
     era = classify_era(merged.get("published_at", ""))
     merged["era"] = era

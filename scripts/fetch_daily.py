@@ -84,13 +84,6 @@ def _extract_entry_raw_summary(entry: Any) -> str:
     return str(summary)
 
 
-def _extract_entry_body(entry: Any) -> str:
-    content_list = entry.get("content") or []
-    if content_list and isinstance(content_list[0], dict):
-        return str(content_list[0].get("value") or "")
-    return ""
-
-
 def _extract_entry_published(entry: Any) -> Any:
     return (
         entry.get("published_parsed")
@@ -119,8 +112,7 @@ def fetch_source_daily(source: dict[str, Any], feeds: list[str]) -> list[dict[st
             title = str(entry.get("title") or "").strip()
             url = _extract_entry_url(entry, feed_url)
             raw_summary = _extract_entry_raw_summary(entry)
-            raw_body = _extract_entry_body(entry)
-            image = _extract_entry_image(entry, raw_summary or raw_body)
+            image = _extract_entry_image(entry, raw_summary)
             published = _extract_entry_published(entry)
 
             article = build_article(
@@ -130,7 +122,6 @@ def fetch_source_daily(source: dict[str, Any], feeds: list[str]) -> list[dict[st
                 summary=raw_summary,
                 image=image,
                 published_at=published,
-                body_text=raw_body,
             )
             if article and article["id"] not in seen_ids:
                 seen_ids.add(article["id"])

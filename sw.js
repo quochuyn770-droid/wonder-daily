@@ -1,10 +1,9 @@
-const CACHE_NAME = 'wonder-daily-shell-v20';
+const CACHE_NAME = 'wonder-daily-shell-v21';
 const DATA_CACHE_NAME = 'wonder-daily-data-v1';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './vocab-preview.js',
   './app.js',
   './manifest.json',
   './wonder-logo.png',

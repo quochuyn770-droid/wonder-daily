@@ -200,40 +200,83 @@
   <div id="header-sentinel" class="header-sentinel" aria-hidden="true"></div>
 
   <main class="container main-content">
-    <section id="filter-bar" class="filter-panel" aria-label="Bộ lọc nhanh">
-      <div class="filter-top-row">
-        <div class="search-wrap">
-          <span class="search-icon" aria-hidden="true">⌕</span>
-          <input
-            type="search"
-            id="search-input"
-            class="search-input"
-            placeholder="Tìm theo tiêu đề, tóm tắt hoặc tên nguồn..."
-            autocomplete="off"
-          >
-          <button type="button" id="btn-clear-search" class="search-clear" aria-label="Xóa tìm kiếm" hidden>×</button>
-        </div>
+    <section id="filter-bar" class="filter-panel" aria-label="Tìm kiếm và bộ lọc">
+      <div class="filter-header">
+        <button
+          type="button"
+          id="btn-filter-toggle"
+          class="filter-toggle-btn"
+          aria-expanded="false"
+          aria-controls="filter-body"
+          title="Mở thanh tìm kiếm &amp; bộ lọc"
+        >
+          <span class="filter-toggle-left">
+            <svg class="filter-toggle-lead-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="6" x2="20" y2="6"></line>
+              <line x1="7" y1="12" x2="17" y2="12"></line>
+              <line x1="10" y1="18" x2="14" y2="18"></line>
+            </svg>
+            <span class="filter-toggle-title">Tìm kiếm &amp; Bộ lọc</span>
+            <span id="filter-active-summary" class="filter-active-summary" hidden></span>
+          </span>
 
-        <div class="filter-controls">
-          <label class="select-wrap" for="level-select">
-            <span class="control-label">Cấp độ</span>
-            <select id="level-select" class="ui-select">
-              <option value="all">Tất cả</option>
-              <option value="B1-B2">B1-B2</option>
-              <option value="B2-C1">B2-C1</option>
-              <option value="C1-C2">C1-C2</option>
-            </select>
-          </label>
+          <span class="filter-toggle-right">
+            <span id="filter-toggle-hint" class="filter-toggle-hint">Mở rộng</span>
+            <svg class="filter-toggle-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </span>
+        </button>
 
-          <label class="switch-wrap" for="free-only-toggle">
-            <input type="checkbox" id="free-only-toggle" checked>
-            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-            <span class="switch-label">Chỉ nguồn miễn phí 100%</span>
-          </label>
-        </div>
+        <button
+          type="button"
+          id="btn-filter-quick-reset"
+          class="filter-quick-reset"
+          aria-label="Đặt lại toàn bộ bộ lọc"
+          title="Đặt lại bộ lọc"
+          hidden
+        >Đặt lại</button>
       </div>
 
-      <div id="vibe-chips" class="vibe-chips" role="group" aria-label="Lọc theo chủ đề Vibe"></div>
+      <div id="filter-body" class="filter-body" aria-hidden="true" inert>
+        <div class="filter-body-inner">
+          <div class="filter-body-content">
+            <div class="filter-top-row">
+              <div class="search-wrap">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input
+                  type="search"
+                  id="search-input"
+                  class="search-input"
+                  placeholder="Tìm theo tiêu đề, tóm tắt hoặc tên nguồn..."
+                  autocomplete="off"
+                >
+                <button type="button" id="btn-clear-search" class="search-clear" aria-label="Xóa tìm kiếm" hidden>×</button>
+              </div>
+
+              <div class="filter-controls">
+                <label class="select-wrap" for="level-select">
+                  <span class="control-label">Cấp độ</span>
+                  <select id="level-select" class="ui-select">
+                    <option value="all">Tất cả</option>
+                    <option value="B1-B2">B1-B2</option>
+                    <option value="B2-C1">B2-C1</option>
+                    <option value="C1-C2">C1-C2</option>
+                  </select>
+                </label>
+
+                <label class="switch-wrap" for="free-only-toggle">
+                  <input type="checkbox" id="free-only-toggle" checked>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  <span class="switch-label">Chỉ nguồn miễn phí 100%</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="vibe-chips" class="vibe-chips" role="group" aria-label="Lọc theo chủ đề Vibe"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- TAB 1: HÔM NAY -->

@@ -115,6 +115,7 @@
     textReveal: loadTextRevealPref(),
     compactBarVisible: false,
     compactDrawerOpen: false,
+    filterOpen: false,
     fontMenuAnchorId: 'btn-font-switcher'
   };
 
@@ -1438,6 +1439,55 @@
     }
   }
 
+  function setFilterPanelOpen(open) {
+    const isOpen = Boolean(open);
+    ui.filterOpen = isOpen;
+    const panel = document.getElementById('filter-bar');
+    const toggleBtn = document.getElementById('btn-filter-toggle');
+    const hintEl = document.getElementById('filter-toggle-hint');
+    const bodyEl = document.getElementById('filter-body');
+
+    if (panel) panel.classList.toggle('is-open', isOpen);
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      toggleBtn.title = isOpen ? 'Thu gọn thanh tìm kiếm & bộ lọc' : 'Mở thanh tìm kiếm & bộ lọc';
+    }
+    if (hintEl) hintEl.textContent = isOpen ? 'Thu gọn' : 'Mở rộng';
+    if (bodyEl) {
+      bodyEl.setAttribute('aria-hidden', String(!isOpen));
+      bodyEl.inert = !isOpen;
+    }
+  }
+
+  function renderFilterBarSummary() {
+    const panel = document.getElementById('filter-bar');
+    const summaryEl = document.getElementById('filter-active-summary');
+    const resetBtn = document.getElementById('btn-filter-quick-reset');
+
+    const parts = [];
+    const q = ui.search.trim();
+    if (q) parts.push(`“${q}”`);
+    if (ui.vibe !== 'all') {
+      parts.push(VIBE_MAP[ui.vibe]?.label || ui.vibe);
+    }
+    if (ui.level !== 'all') {
+      parts.push(ui.level);
+    }
+    if (!ui.freeOnly) {
+      parts.push('Gồm nguồn giới hạn');
+    }
+
+    const hasActive = parts.length > 0;
+    const text = hasActive ? parts.join(' · ') : '';
+    if (panel) panel.classList.toggle('has-active-filters', hasActive);
+    if (summaryEl) {
+      summaryEl.hidden = !hasActive;
+      summaryEl.textContent = text;
+      summaryEl.title = text;
+    }
+    if (resetBtn) resetBtn.hidden = !hasActive;
+  }
+
   function renderVibeChips() {
     const container = document.getElementById('vibe-chips');
     if (!container) return;
@@ -1984,6 +2034,7 @@
       }
     });
 
+    renderFilterBarSummary();
     renderVibeChips();
     renderHeaderStats();
 
@@ -2654,6 +2705,7 @@
       if (searchEl) searchEl.value = '';
       userState.prefs.freeOnly = true;
       saveUserState(false);
+      setFilterPanelOpen(false);
       closeGeminiMenu();
       closeFontMenu();
       closeVocabPreviewPopover();
@@ -2758,6 +2810,26 @@
       ui.tab = tabBtn.dataset.tab;
       closeGeminiMenu();
       closeVocabPreviewPopover();
+      resetCardRevealMemory();
+      renderAll();
+    });
+
+    // Collapsible filter bar toggle & quick reset
+    document.getElementById('btn-filter-toggle')?.addEventListener('click', () => {
+      setFilterPanelOpen(!ui.filterOpen);
+    });
+
+    document.getElementById('btn-filter-quick-reset')?.addEventListener('click', () => {
+      const freeChanged = !ui.freeOnly;
+      ui.vibe = 'all';
+      ui.level = 'all';
+      ui.freeOnly = true;
+      ui.search = '';
+      ui.explorePage = 1;
+      const searchEl = document.getElementById('search-input');
+      if (searchEl) searchEl.value = '';
+      userState.prefs.freeOnly = true;
+      if (freeChanged) saveUserState(true);
       resetCardRevealMemory();
       renderAll();
     });
@@ -3216,6 +3288,7 @@
     applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
     applyFontPreset(document.documentElement.getAttribute('data-font') || DEFAULT_FONT_PRESET, false);
     applyTextRevealSetting(ui.textReveal, { persist: false, rerender: false });
+    setFilterPanelOpen(false);
     bindEvents();
     setupCompactHeaderObserver();
     refreshSyncStatusUi();

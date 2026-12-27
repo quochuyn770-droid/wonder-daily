@@ -1645,14 +1645,6 @@
     card.classList.remove('is-face-down');
     card.classList.add('is-flipping');
 
-    if (card.classList.contains('has-flip-text-reveal')) {
-      const key = card.dataset.revealKey;
-      if (key) revealedCardKeys.add(key);
-      scheduleDeckTimer(() => {
-        if (card.isConnected) card.classList.add('is-text-revealed');
-      }, 210);
-    }
-
     let settled = false;
     const settleCard = () => {
       if (settled) return;
@@ -1660,14 +1652,6 @@
       if (!card.isConnected) return;
       card.classList.remove('is-flipping');
       card.classList.add('is-flipped');
-
-      if (card.classList.contains('has-flip-text-reveal')) {
-        scheduleDeckTimer(() => {
-          if (card.isConnected) {
-            card.classList.remove('has-flip-text-reveal', 'is-text-revealed');
-          }
-        }, 1200);
-      }
     };
 
     const inner = card.querySelector('.card-flip-inner');
@@ -1676,7 +1660,7 @@
         if (ev.target === inner) settleCard();
       }, { once: true });
     }
-    scheduleDeckTimer(settleCard, 760);
+    scheduleDeckTimer(settleCard, 700);
   }
 
   function updateScrollActivity() {
@@ -2078,12 +2062,11 @@
 
     const revealKey = `${ui.tab}:${article.id}`;
     const shouldReveal = !playingCard && isTextRevealActive() && !revealedCardKeys.has(revealKey);
-    const shouldFlipTextReveal = startFaceDown && isTextRevealActive() && !revealedCardKeys.has(revealKey);
 
     let titleHtml = escapeHtml(article.title);
     let summaryHtml = escapeHtml(summaryText);
 
-    if (shouldReveal || shouldFlipTextReveal) {
+    if (shouldReveal) {
       const titleWordCount = article.title.trim().split(/\s+/).filter(Boolean).length;
       titleHtml = wrapRevealWords(article.title, 40, 46, 760);
       const summaryStart = Math.min(340, 60 + titleWordCount * 26);
@@ -2107,8 +2090,7 @@
       isRead ? 'is-read' : '',
       shouldReveal ? 'reveal-card' : '',
       playingCard ? 'is-playing-card' : '',
-      playingCard ? (startFaceDown ? 'is-face-down' : 'is-flipped') : '',
-      shouldFlipTextReveal ? 'has-flip-text-reveal' : ''
+      playingCard ? (startFaceDown ? 'is-face-down' : 'is-flipped') : ''
     ].filter(Boolean).join(' ');
 
     const frontInnerHtml = `
@@ -2162,7 +2144,7 @@
 
     const extraAttrs = [
       `data-article-id="${escapeHtml(article.id)}"`,
-      (shouldReveal || shouldFlipTextReveal) ? `data-reveal-key="${escapeHtml(revealKey)}"` : '',
+      shouldReveal ? `data-reveal-key="${escapeHtml(revealKey)}"` : '',
       playingCard ? `data-card-index="${cardIndex}"` : ''
     ].filter(Boolean).join(' ');
 

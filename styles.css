@@ -1145,8 +1145,7 @@ canvas {
 
 @media (prefers-reduced-motion: reduce) {
   .article-card.reveal-card,
-  .article-card.reveal-card .reveal-word,
-  .article-card.has-flip-text-reveal .reveal-word {
+  .article-card.reveal-card .reveal-word {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
@@ -1175,7 +1174,7 @@ canvas {
   border-radius: var(--radius-lg);
   overflow: visible;
   box-shadow: none;
-  perspective: 1400px;
+  perspective: 1200px;
   transform-origin: center center;
 }
 
@@ -1224,30 +1223,26 @@ canvas {
 
 .article-card.is-playing-card.is-face-down .card-flip-inner {
   transform: rotateY(180deg);
+  will-change: transform;
 }
 
 .article-card.is-playing-card.is-flipping .card-flip-inner {
   will-change: transform;
-  animation: playingCardFlip 660ms cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+  animation: playingCardFlip 620ms cubic-bezier(0.28, 0.84, 0.24, 1) forwards;
 }
 
 .article-card.is-playing-card.is-flipped .card-flip-inner {
   transform: none;
   transform-style: flat;
+  will-change: auto;
 }
 
 @keyframes playingCardFlip {
   0% {
-    transform: rotateY(180deg) translateY(0) scale(1) rotateZ(0deg);
-  }
-  38% {
-    transform: rotateY(102deg) translateY(-10px) scale(1.03) rotateZ(-0.9deg);
-  }
-  72% {
-    transform: rotateY(14deg) translateY(-3px) scale(1.01) rotateZ(0.25deg);
+    transform: rotateY(180deg);
   }
   100% {
-    transform: rotateY(0deg) translateY(0) scale(1) rotateZ(0deg);
+    transform: rotateY(0deg);
   }
 }
 
@@ -1269,9 +1264,9 @@ canvas {
   border: 1px solid var(--border);
   overflow: hidden;
   box-shadow: var(--shadow-card);
-  transform: rotateY(0deg) translateZ(1px);
+  transform: rotateY(0deg);
   isolation: isolate;
-  transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+  transition: border-color var(--transition), background var(--transition);
 }
 
 .article-card.is-playing-card.is-flipped .card-face-front {
@@ -1291,27 +1286,10 @@ canvas {
   pointer-events: none;
 }
 
-.article-card.is-playing-card.is-face-down .media-pill {
+.article-card.is-playing-card.is-face-down .media-pill,
+.article-card.is-playing-card.is-flipping .media-pill {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-}
-
-.article-card.is-playing-card.is-flipping .card-face-front,
-.article-card.is-playing-card.is-flipping .card-face-back {
-  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.44);
-}
-
-/* Editorial text reveal synced with playing-card flip */
-.article-card.has-flip-text-reveal .reveal-word {
-  opacity: 0;
-  filter: blur(2px);
-  transition: opacity 0.36s ease-out var(--w-delay, 0ms),
-              filter 0.36s ease-out var(--w-delay, 0ms);
-}
-
-.article-card.has-flip-text-reveal.is-text-revealed .reveal-word {
-  opacity: 1;
-  filter: blur(0);
 }
 
 /* Playing Card Back Face */
@@ -1486,10 +1464,6 @@ canvas {
 
 .article-card.is-playing-card.is-stacked[data-card-index="0"] .card-back-sheen {
   animation: cardDeckSheen 720ms ease-out 60ms 1;
-}
-
-.article-card.is-playing-card.is-flipping .card-back-sheen {
-  animation: cardDeckSheen 480ms ease-out 1;
 }
 
 @keyframes cardDeckSheen {

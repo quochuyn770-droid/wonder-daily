@@ -47,7 +47,8 @@ jobs:
           else
             python scripts/fetch_daily.py
             VN_DOW=$(TZ=Asia/Ho_Chi_Minh date +%u)
-            if [ "$VN_DOW" = "7" ]; then
+            WEEK_NUM=$(( $(date +%s) / 604800 ))
+            if [ "$VN_DOW" = "7" ] && [ $((WEEK_NUM % 2)) -eq 0 ]; then
               python scripts/seed_archive.py
             fi
           fi

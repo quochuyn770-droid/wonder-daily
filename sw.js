@@ -1,11 +1,14 @@
-const CACHE_NAME = 'wonder-daily-shell-v7';
+const CACHE_NAME = 'wonder-daily-shell-v8';
 const DATA_CACHE_NAME = 'wonder-daily-data-v1';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
-  './manifest.json'
+  './manifest.json',
+  './wonder-logo.png',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

@@ -1958,6 +1958,24 @@
       }
     }, true);
 
+    // Brand logo click -> reset filters & scroll to top
+    document.getElementById('btn-brand-home')?.addEventListener('click', () => {
+      ui.tab = 'today';
+      ui.vibe = 'all';
+      ui.level = 'all';
+      ui.freeOnly = true;
+      ui.search = '';
+      ui.explorePage = 1;
+      const searchEl = document.getElementById('search-input');
+      if (searchEl) searchEl.value = '';
+      userState.prefs.freeOnly = true;
+      saveUserState(false);
+      closeGeminiMenu();
+      closeFontMenu();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
     // Theme toggle
     document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
       const current = document.documentElement.getAttribute('data-theme');

@@ -260,67 +260,59 @@ canvas {
 }
 
 .brand {
-  display: flex;
+  display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 0;
   min-width: 0;
-}
-
-.brand-mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
-  background: linear-gradient(145deg, var(--accent) 0%, #4d0014 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  display: grid;
-  place-items: center;
-  position: relative;
-  flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(128, 0, 32, 0.35);
-}
-
-.brand-spark {
-  position: absolute;
-  top: 3px;
-  right: 5px;
-  font-size: 9px;
-  color: #e8c99b;
-  line-height: 1;
-}
-
-.brand-letter {
-  font-family: var(--font-display);
-  font-weight: var(--font-display-weight);
-  font-size: calc(21px * var(--font-display-scale));
-  font-optical-sizing: auto;
-  text-transform: none;
-  color: #faf6f3;
-  line-height: 1;
-}
-
-.brand-text {
-  min-width: 0;
-}
-
-.brand-title {
+  max-width: 100%;
+  padding: 0;
   margin: 0;
-  font-family: var(--font-display);
-  font-size: calc(1.5rem * var(--font-display-scale));
-  font-weight: var(--font-display-weight);
-  font-optical-sizing: auto;
-  font-feature-settings: "kern" 1, "liga" 1;
-  letter-spacing: var(--font-display-tracking);
-  line-height: var(--font-display-leading-hero);
-  text-transform: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 1;
+  transition: opacity var(--transition);
 }
 
-.brand-subtitle {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.brand:hover {
+  opacity: 0.9;
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.site-logo {
+  display: block;
+  height: 46px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+  filter: brightness(0) invert(0.95);
+  transition: filter 0.25s ease;
+}
+
+[data-theme="light"] .site-logo {
+  filter: none;
+}
+
+.brand-daily {
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--text);
+  opacity: 0.8;
+  margin-top: -3px;
+  padding-left: 2px;
+  user-select: none;
 }
 
 .header-actions {
@@ -1924,17 +1916,14 @@ canvas {
   }
 
   .brand {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
-    max-width: 100%;
+    max-width: calc(100% - 130px);
   }
 
-  .brand-title {
-    font-size: calc(1.34rem * var(--font-display-scale));
-  }
-
-  .brand-subtitle {
-    display: none;
+  .site-logo {
+    height: 38px;
+    max-width: 140px;
   }
 
   .header-actions {

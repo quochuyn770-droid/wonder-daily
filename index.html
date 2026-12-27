@@ -7,7 +7,9 @@
   <meta name="description" content="Mỗi ngày 6 bài báo tiếng Anh chọn lọc xuyên thời gian để mở rộng thế giới quan và trau dồi từ vựng.">
   <meta name="theme-color" content="#800020">
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23800020'/%3E%3Cpath d='M32 10l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z' fill='%23e8c99b'/%3E%3Ctext x='32' y='50' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='28' fill='%23f7f3ed'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600&family=Noto+Serif+Display:ital,wght@0,600;0,700;1,600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Prata&display=swap" rel="stylesheet">
@@ -31,15 +33,16 @@
   <header class="site-header">
     <div class="container header-inner">
       <div class="masthead-row">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">
-            <span class="brand-spark">✦</span>
-            <span class="brand-letter">W</span>
-          </div>
-          <div class="brand-text">
-            <h1 class="brand-title">Wonder Daily</h1>
-          </div>
-        </div>
+        <button
+          type="button"
+          id="btn-brand-home"
+          class="brand"
+          aria-label="Wonder Daily — Về đầu trang và đặt lại bộ lọc"
+          title="Về đầu trang &amp; đặt lại bộ lọc"
+        >
+          <img src="./wonder-logo.png" class="site-logo" alt="Wonder Daily">
+          <span class="brand-daily">DAILY</span>
+        </button>
 
         <div class="header-actions">
           <button

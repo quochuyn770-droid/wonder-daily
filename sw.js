@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wonder-daily-shell-v21';
+const CACHE_NAME = 'wonder-daily-shell-v22';
 const DATA_CACHE_NAME = 'wonder-daily-data-v1';
 const SHELL_ASSETS = [
   './',

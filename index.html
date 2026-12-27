@@ -65,36 +65,74 @@
   <div id="compact-drawer" class="compact-drawer" aria-label="Bảng điều khiển nhanh" aria-hidden="true">
     <div class="container compact-drawer-inner">
       <nav class="compact-nav" role="tablist" aria-label="Điều hướng nhanh">
-        <button type="button" class="nav-tab compact-nav-tab is-active" role="tab" aria-selected="true" data-tab="today">
-          <span>Hôm nay</span>
+        <button type="button" class="nav-tab compact-nav-tab is-active" role="tab" aria-selected="true" data-tab="today" aria-label="Hôm nay" title="Hôm nay">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+              <rect x="10.25" y="14.25" width="3.5" height="3.5" rx="0.8" fill="currentColor" stroke="none"></rect>
+            </svg>
+          </span>
           <span class="tab-badge" data-badge="today">20</span>
         </button>
-        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="explore">
-          <span>Khám phá kho</span>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="explore" aria-label="Khám phá kho" title="Khám phá kho">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+          </span>
           <span class="tab-badge" data-badge="explore">0</span>
         </button>
-        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="saved">
-          <span>Đã lưu</span>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="saved" aria-label="Đã lưu" title="Đã lưu">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </span>
           <span class="tab-badge" data-badge="saved">0</span>
         </button>
-        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="vocab">
-          <span>Sổ từ vựng</span>
+        <button type="button" class="nav-tab compact-nav-tab" role="tab" aria-selected="false" data-tab="vocab" aria-label="Sổ từ vựng" title="Sổ từ vựng">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+          </span>
           <span class="tab-badge" data-badge="vocab">0</span>
         </button>
       </nav>
 
       <div class="compact-stats" aria-label="Thống kê nhanh">
-        <div class="stat-chip" title="Chuỗi ngày đọc liên tiếp">
-          <span class="stat-icon" aria-hidden="true">🔥</span>
-          <span>Chuỗi đọc: <strong data-stat="streak">0 ngày</strong></span>
+        <div class="stat-chip" title="Chuỗi đọc — Chuỗi ngày đọc liên tiếp">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+            </svg>
+          </span>
+          <span class="sr-only">Chuỗi đọc: </span>
+          <strong data-stat="streak">0 ngày</strong>
         </div>
-        <div class="stat-chip" title="Tổng số bài đã đánh dấu đọc">
-          <span class="stat-icon" aria-hidden="true">✓</span>
-          <span>Đã đọc: <strong data-stat="read-count">0 bài</strong></span>
+        <div class="stat-chip" title="Đã đọc — Tổng số bài đã đánh dấu đọc">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span class="sr-only">Đã đọc: </span>
+          <strong data-stat="read-count">0 bài</strong>
         </div>
-        <div class="stat-chip" title="Ngày cập nhật kho bài viết">
-          <span class="stat-icon" aria-hidden="true">◷</span>
-          <span>Kho bài: <strong data-stat="updated">Đang tải...</strong></span>
+        <div class="stat-chip" title="Kho bài — Ngày cập nhật kho bài viết">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
+            </svg>
+          </span>
+          <span class="sr-only">Kho bài: </span>
+          <strong data-stat="updated">Đang tải...</strong>
         </div>
       </div>
 
@@ -163,35 +201,73 @@
       </div>
 
       <div class="stats-bar" aria-label="Thống kê đọc">
-        <div class="stat-chip" title="Chuỗi ngày đọc liên tiếp">
-          <span class="stat-icon" aria-hidden="true">🔥</span>
-          <span>Chuỗi đọc: <strong id="stat-streak">0 ngày</strong></span>
+        <div class="stat-chip" title="Chuỗi đọc — Chuỗi ngày đọc liên tiếp">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+            </svg>
+          </span>
+          <span class="sr-only">Chuỗi đọc: </span>
+          <strong id="stat-streak">0 ngày</strong>
         </div>
-        <div class="stat-chip" title="Tổng số bài đã đánh dấu đọc">
-          <span class="stat-icon" aria-hidden="true">✓</span>
-          <span>Đã đọc: <strong id="stat-read-count">0 bài</strong></span>
+        <div class="stat-chip" title="Đã đọc — Tổng số bài đã đánh dấu đọc">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span class="sr-only">Đã đọc: </span>
+          <strong id="stat-read-count">0 bài</strong>
         </div>
-        <div class="stat-chip" title="Ngày cập nhật kho bài viết">
-          <span class="stat-icon" aria-hidden="true">◷</span>
-          <span>Kho bài: <strong id="stat-updated">Đang tải...</strong></span>
+        <div class="stat-chip" title="Kho bài — Ngày cập nhật kho bài viết">
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
+            </svg>
+          </span>
+          <span class="sr-only">Kho bài: </span>
+          <strong id="stat-updated">Đang tải...</strong>
         </div>
       </div>
 
       <nav class="main-nav" role="tablist" aria-label="Điều hướng chính">
-        <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab="today">
-          <span>Hôm nay</span>
+        <button type="button" class="nav-tab is-active" role="tab" aria-selected="true" data-tab="today" aria-label="Hôm nay" title="Hôm nay">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+              <rect x="10.25" y="14.25" width="3.5" height="3.5" rx="0.8" fill="currentColor" stroke="none"></rect>
+            </svg>
+          </span>
           <span class="tab-badge" id="badge-today">20</span>
         </button>
-        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="explore">
-          <span>Khám phá kho</span>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="explore" aria-label="Khám phá kho" title="Khám phá kho">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+          </span>
           <span class="tab-badge" id="badge-explore">0</span>
         </button>
-        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="saved">
-          <span>Đã lưu</span>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="saved" aria-label="Đã lưu" title="Đã lưu">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </span>
           <span class="tab-badge" id="badge-saved">0</span>
         </button>
-        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="vocab">
-          <span>Sổ từ vựng</span>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="vocab" aria-label="Sổ từ vựng" title="Sổ từ vựng">
+          <span class="nav-tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+          </span>
           <span class="tab-badge" id="badge-vocab">0</span>
         </button>
       </nav>

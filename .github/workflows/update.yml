@@ -45,11 +45,10 @@ jobs:
               python scripts/fetch_daily.py
             fi
           else
-            VN_DAY=$(TZ=Asia/Ho_Chi_Minh date +%d)
-            if [ "$VN_DAY" = "01" ]; then
+            python scripts/fetch_daily.py
+            VN_DOW=$(TZ=Asia/Ho_Chi_Minh date +%u)
+            if [ "$VN_DOW" = "7" ]; then
               python scripts/seed_archive.py
-            else
-              python scripts/fetch_daily.py
             fi
           fi
 

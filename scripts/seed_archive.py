@@ -233,6 +233,11 @@ def _fetch_article_metadata(url: str, source: dict[str, Any], lastmod: str = "")
             published_raw = m.group(1)
 
     pub_ymd = parse_date_to_ymd(published_raw) or parse_date_to_ymd(lastmod)
+    body_paragraphs = " ".join(
+        p.get_text(" ", strip=True)
+        for p in soup.find_all("p")[:15]
+        if p.get_text(" ", strip=True)
+    )
     return build_article(
         source=source,
         title=title,
@@ -240,6 +245,7 @@ def _fetch_article_metadata(url: str, source: dict[str, Any], lastmod: str = "")
         summary=summary,
         image=image,
         published_at=pub_ymd,
+        body_text=body_paragraphs,
     )
 
 
@@ -309,8 +315,9 @@ def _seed_via_wp_api(
                 continue
             title = str((post.get("title") or {}).get("rendered") or "")
             excerpt = str((post.get("excerpt") or {}).get("rendered") or "")
+            content_rendered = str((post.get("content") or {}).get("rendered") or "")
             if not excerpt:
-                excerpt = str((post.get("content") or {}).get("rendered") or "")
+                excerpt = content_rendered
             image = _extract_wp_post_image(post)
             published = post.get("date_gmt") or post.get("date") or ""
             article = build_article(
@@ -320,6 +327,7 @@ def _seed_via_wp_api(
                 summary=excerpt,
                 image=image,
                 published_at=published,
+                body_text=content_rendered,
             )
             if article and article["id"] not in seen_ids:
                 seen_ids.add(article["id"])

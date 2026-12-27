@@ -109,6 +109,7 @@
     explorePage: 1,
     vocabSearch: '',
     geminiTargetId: null,
+    vocabPreviewTarget: null,
     vocabModalArticle: null,
     font: DEFAULT_FONT_PRESET,
     textReveal: loadTextRevealPref(),
@@ -121,6 +122,10 @@
   let isSyncing = false;
   let pendingResync = false;
   let searchDebounceTimer = null;
+  let vocabPopoverReqId = 0;
+  let vocabPreviewAudio = null;
+  let vocabPopoverAnchor = null;
+  let vocabPopoverLiveEnDef = '';
   let cardRevealObserver = null;
   const revealedCardKeys = new Set();
   const reducedMotionMql = typeof window.matchMedia === 'function'
@@ -694,8 +699,11 @@
     const era = VALID_ERAS.has(raw.era) ? raw.era : inferEra(publishedAt);
     const summary = String(raw.summary || '').trim();
     const image = safeHttpUrl(raw.image);
+    const rawVocab = Array.isArray(raw.vocab)
+      ? raw.vocab.filter((v) => typeof v === 'string' && v.trim())
+      : [];
 
-    return {
+    const articleObj = {
       id,
       title,
       url,
@@ -709,10 +717,21 @@
       published_at: publishedAt,
       era,
       wonder_score: Number(raw.wonder_score) || 75,
+      vocab: rawVocab,
+      vocabPreview: [],
       _year: extractYear(publishedAt),
       _time: Date.parse(publishedAt) || 0,
-      _search: `${title} ${summary} ${sourceName} ${sourceId}`.toLowerCase()
+      _search: ''
     };
+
+    if (window.WonderVocabPreview && typeof window.WonderVocabPreview.extractArticleVocab === 'function') {
+      articleObj.vocabPreview = window.WonderVocabPreview.extractArticleVocab(articleObj, 4);
+    }
+
+    const vocabSearchTerms = articleObj.vocabPreview.map((v) => v.term).join(' ');
+    articleObj._search = `${title} ${summary} ${sourceName} ${sourceId} ${vocabSearchTerms}`.toLowerCase();
+
+    return articleObj;
   }
 
   async function loadCatalog() {
@@ -2042,8 +2061,100 @@
       if (likeBtn) {
         likeBtn.classList.toggle('is-active', isLiked);
       }
+
+      card.querySelectorAll('.vocab-chip[data-vocab-preview]').forEach((chip) => {
+        const saved = Boolean(getSavedVocabByTerm(chip.dataset.vocabPreview));
+        chip.classList.toggle('is-saved', saved);
+        let mark = chip.querySelector('.vocab-chip-saved');
+        if (saved && !mark) {
+          mark = document.createElement('span');
+          mark.className = 'vocab-chip-saved';
+          mark.setAttribute('aria-label', 'Đã lưu trong sổ từ');
+          mark.textContent = '✓';
+          chip.appendChild(mark);
+        } else if (!saved && mark) {
+          mark.remove();
+        }
+      });
     }
     return true;
+  }
+
+  function getSavedVocabByTerm(term) {
+    const key = String(term || '').trim().toLowerCase();
+    if (!key) return null;
+    return userState.vocab.find((v) => v.term.toLowerCase() === key) || null;
+  }
+
+  function getVocabLevelMeta(level) {
+    if (level === 'C2') return { badge: 'C2', full: 'IELTS 8.0+ · C2', cls: 'level-c2' };
+    if (level === 'C1') return { badge: 'C1', full: 'IELTS 7.0+ · C1', cls: 'level-c1' };
+    if (level === 'B2') return { badge: 'B2', full: 'IELTS 6.5+ · B2', cls: 'level-b2' };
+    return { badge: 'C1+', full: 'Từ học thuật nổi bật', cls: 'level-acad' };
+  }
+
+  function highlightTermInSentence(sentence, matchText, fallbackTerm) {
+    const raw = String(sentence || '');
+    if (!raw) return '';
+    const target = String(matchText || fallbackTerm || '').trim();
+    if (!target) return escapeHtml(raw);
+    const escapedRe = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s-]+');
+    const re = new RegExp(`\\b${escapedRe}\\b`, 'gi');
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+      out += escapeHtml(raw.slice(lastIdx, m.index));
+      out += `<mark class="vocab-ctx-mark">${escapeHtml(m[0])}</mark>`;
+      lastIdx = m.index + m[0].length;
+    }
+    out += escapeHtml(raw.slice(lastIdx));
+    return out;
+  }
+
+  function buildVocabPreviewNote(item, enDef = '') {
+    const metaParts = [];
+    if (item.level) metaParts.push(item.level === 'C1+' ? 'Academic' : `IELTS ${item.level}`);
+    if (item.pos) metaParts.push(item.pos);
+    const prefix = metaParts.length ? `[${metaParts.join(' · ')}] ` : '';
+    const body = item.gloss || enDef || '';
+    return `${prefix}${body}`.trim();
+  }
+
+  function renderCardVocabPreview(article) {
+    const list = article.vocabPreview;
+    if (!Array.isArray(list) || !list.length) return '';
+
+    const chipsHtml = list.map((item) => {
+      const saved = Boolean(getSavedVocabByTerm(item.term));
+      const lvl = getVocabLevelMeta(item.level);
+      const tooltip = item.gloss
+        ? `${item.term} (${item.level}) — ${item.gloss}`
+        : `${item.term} — Chạm để xem nghĩa & lưu vào sổ từ`;
+      return `
+        <button
+          type="button"
+          class="vocab-chip ${saved ? 'is-saved' : ''}"
+          data-vocab-preview="${escapeHtml(item.term)}"
+          data-id="${escapeHtml(article.id)}"
+          title="${escapeHtml(tooltip)}"
+        >
+          <span class="vocab-chip-word">${escapeHtml(item.term)}</span>
+          <span class="vocab-chip-level ${lvl.cls}">${escapeHtml(lvl.badge)}</span>
+          ${saved ? '<span class="vocab-chip-saved" aria-label="Đã lưu trong sổ từ">✓</span>' : ''}
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="card-vocab-preview" aria-label="Xem trước từ vựng nổi bật trong bài">
+        <div class="card-vocab-head">
+          <span class="card-vocab-label">✦ Từ vựng IELTS · Nổi bật</span>
+          <span class="card-vocab-hint">Chạm để xem</span>
+        </div>
+        <div class="card-vocab-chips">${chipsHtml}</div>
+      </div>
+    `;
   }
 
   function renderArticleCard(article, options = {}) {
@@ -2118,6 +2229,8 @@
           </h3>
 
           <p class="card-summary">${summaryHtml}</p>
+
+          ${renderCardVocabPreview(article)}
 
           <div class="card-actions">
             <div class="card-actions-primary">
@@ -2520,6 +2633,10 @@
     else if (ui.tab === 'explore') renderExploreTab();
     else if (ui.tab === 'saved') renderSavedTab();
     else if (ui.tab === 'vocab') renderVocabTab();
+
+    if (ui.vocabPreviewTarget && (!vocabPopoverAnchor || !vocabPopoverAnchor.isConnected)) {
+      closeVocabPreviewPopover();
+    }
   }
 
   // =========================================================================
@@ -2542,7 +2659,7 @@
     }
   }
 
-  function openVocabModal({ article = null, existing = null } = {}) {
+  function openVocabModal({ article = null, existing = null, prefill = null } = {}) {
     ui.vocabModalArticle = article;
     const titleEl = document.getElementById('vocab-modal-title');
     const editIdEl = document.getElementById('vocab-edit-id');
@@ -2566,9 +2683,9 @@
     } else {
       titleEl.textContent = 'Lưu vào Sổ từ vựng';
       editIdEl.value = '';
-      termEl.value = '';
-      ctxEl.value = '';
-      noteEl.value = '';
+      termEl.value = prefill?.term ? String(prefill.term) : '';
+      ctxEl.value = prefill?.context ? String(prefill.context) : '';
+      noteEl.value = prefill?.note ? String(prefill.note) : '';
       if (article) {
         refEl.hidden = false;
         refEl.innerHTML = `Từ bài: <strong>${escapeHtml(article.title)}</strong> (${escapeHtml(article.source_name)})`;
@@ -2595,6 +2712,7 @@
     if (!menu) return;
 
     closeFontMenu();
+    closeVocabPreviewPopover();
 
     if (!menu.hidden && ui.geminiTargetId === articleId) {
       closeGeminiMenu();
@@ -2626,6 +2744,256 @@
     const menu = document.getElementById('gemini-menu');
     if (menu) menu.hidden = true;
     ui.geminiTargetId = null;
+  }
+
+  function stopVocabPreviewAudio() {
+    if (vocabPreviewAudio) {
+      try {
+        vocabPreviewAudio.pause();
+      } catch {
+        // Ignore audio pause errors
+      }
+      vocabPreviewAudio = null;
+    }
+  }
+
+  function positionVocabPreviewPopover() {
+    const popover = document.getElementById('vocab-preview-popover');
+    if (!popover || popover.hidden || !vocabPopoverAnchor || !vocabPopoverAnchor.isConnected) return;
+
+    const rect = vocabPopoverAnchor.getBoundingClientRect();
+    const popRect = popover.getBoundingClientRect();
+    const margin = 12;
+
+    let left = rect.left;
+    if (left + popRect.width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - popRect.width - margin);
+    }
+    if (left < margin) left = margin;
+
+    let top = rect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - margin) {
+      const above = rect.top - popRect.height - 8;
+      top = above >= margin ? above : Math.max(margin, window.innerHeight - popRect.height - margin);
+    }
+
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeVocabPreviewPopover() {
+    const popover = document.getElementById('vocab-preview-popover');
+    if (popover) popover.hidden = true;
+    if (vocabPopoverAnchor && vocabPopoverAnchor.isConnected) {
+      vocabPopoverAnchor.classList.remove('is-open');
+    }
+    vocabPopoverAnchor = null;
+    ui.vocabPreviewTarget = null;
+    vocabPopoverLiveEnDef = '';
+    vocabPopoverReqId += 1;
+    stopVocabPreviewAudio();
+  }
+
+  function quickSavePreviewVocab(article, item) {
+    const now = Date.now();
+    const termKey = item.term.toLowerCase();
+    delete userState.removed.vocab[termKey];
+
+    const contextText = item.inCard ? item.context : '';
+    const noteText = buildVocabPreviewNote(item, vocabPopoverLiveEnDef);
+    const existing = getSavedVocabByTerm(item.term);
+    let savedItem = existing;
+
+    if (existing) {
+      if (contextText && !existing.context) existing.context = contextText;
+      if (noteText && !existing.note) existing.note = noteText;
+      existing.updatedAt = now;
+    } else {
+      savedItem = {
+        id: `v_${now}_${cryptoRandomInt(1e6)}`,
+        term: item.term,
+        context: contextText,
+        note: noteText,
+        article_id: article.id,
+        article_title: article.title,
+        article_url: article.url,
+        created_at: new Date().toISOString(),
+        updatedAt: now
+      };
+      userState.vocab.unshift(savedItem);
+    }
+
+    saveUserState(true);
+    renderAll();
+
+    showToast(`Đã lưu "${item.term}" vào Sổ từ vựng ✓`, {
+      actionLabel: 'Chỉnh sửa',
+      onAction: () => {
+        const latest = userState.vocab.find((v) => v.id === savedItem.id);
+        if (latest) openVocabModal({ existing: latest });
+      }
+    });
+  }
+
+  function openVocabPreviewPopover(anchorBtn, articleId, term) {
+    const popover = document.getElementById('vocab-preview-popover');
+    const article = articleById.get(articleId);
+    if (!popover || !article) return;
+
+    const item = (article.vocabPreview || []).find((v) => v.term === term);
+    if (!item) return;
+
+    closeGeminiMenu();
+    closeFontMenu();
+
+    if (
+      !popover.hidden &&
+      ui.vocabPreviewTarget &&
+      ui.vocabPreviewTarget.articleId === articleId &&
+      ui.vocabPreviewTarget.term === term
+    ) {
+      closeVocabPreviewPopover();
+      return;
+    }
+
+    if (vocabPopoverAnchor && vocabPopoverAnchor.isConnected) {
+      vocabPopoverAnchor.classList.remove('is-open');
+    }
+
+    stopVocabPreviewAudio();
+    vocabPopoverAnchor = anchorBtn;
+    anchorBtn.classList.add('is-open');
+    ui.vocabPreviewTarget = { articleId, term };
+    vocabPopoverLiveEnDef = '';
+
+    const lvl = getVocabLevelMeta(item.level);
+    const saved = getSavedVocabByTerm(item.term);
+    const dicts = getDictUrls(item.term);
+    const showSurface = item.surface && item.surface.toLowerCase() !== item.term.toLowerCase();
+
+    const contextHtml = item.inCard && item.context
+      ? `
+        <div class="vp-context-wrap">
+          <span class="vp-section-label">Ngữ cảnh trong bài</span>
+          <blockquote class="vp-context">${highlightTermInSentence(item.context, item.matchText, item.term)}</blockquote>
+        </div>
+      `
+      : `
+        <p class="vp-source-note">Xuất hiện trong nội dung bài báo gốc.</p>
+      `;
+
+    const primarySaveHtml = saved
+      ? `
+        <button type="button" class="btn btn-ghost btn-sm vp-save-btn is-saved" data-vp-action="edit-existing">
+          ✓ Đã lưu · Sửa ghi chú
+        </button>
+      `
+      : `
+        <button type="button" class="btn btn-accent btn-sm vp-save-btn" data-vp-action="quick-save">
+          + Lưu vào sổ từ
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-vp-action="edit-save" title="Mở form chỉnh sửa trước khi lưu">
+          ✎ Ghi chú
+        </button>
+      `;
+
+    popover.innerHTML = `
+      <div class="vp-top">
+        <div class="vp-title-group">
+          <div class="vp-word-row">
+            <h4 class="vp-word">${escapeHtml(item.term)}</h4>
+            <span class="vocab-chip-level ${lvl.cls} vp-level-pill">${escapeHtml(lvl.full)}</span>
+          </div>
+          <div class="vp-sub-meta">
+            ${item.pos ? `<span class="vp-pos" id="vp-pos-pill">${escapeHtml(item.pos)}</span>` : '<span class="vp-pos" id="vp-pos-pill" hidden></span>'}
+            ${showSurface ? `<span class="vp-surface">trong bài: <em>${escapeHtml(item.surface)}</em></span>` : ''}
+          </div>
+        </div>
+        <button type="button" class="font-popover-close" data-vp-action="close" aria-label="Đóng xem trước từ vựng">×</button>
+      </div>
+
+      <div id="vp-phonetic-row" class="vp-phonetic-row" hidden>
+        <span id="vp-phonetic-text" class="vp-phonetic"></span>
+        <button type="button" id="vp-audio-btn" class="vp-audio-btn" data-vp-action="play-audio" hidden>
+          🔊 Nghe
+        </button>
+      </div>
+
+      <div class="vp-meaning-box">
+        ${item.gloss
+          ? `<p class="vp-gloss">${escapeHtml(item.gloss)}</p>`
+          : `<p class="vp-gloss vp-gloss-pending" id="vp-gloss-fallback">${item.isPhrase ? 'Cụm từ học thuật đáng chú ý — xem thêm chi tiết tại Cambridge / Oxford.' : 'Đang tra nhanh định nghĩa...'}</p>`}
+        <p class="vp-en-def" id="vp-en-def" hidden></p>
+      </div>
+
+      ${contextHtml}
+
+      <div class="vp-actions-row">
+        ${primarySaveHtml}
+      </div>
+
+      <div class="vp-dict-row">
+        <a class="vp-dict-link" href="${escapeHtml(dicts.cambridge)}" target="_blank" rel="noopener noreferrer">🔊 Cambridge ↗</a>
+        <a class="vp-dict-link" href="${escapeHtml(dicts.oxford)}" target="_blank" rel="noopener noreferrer">🔊 Oxford ↗</a>
+      </div>
+    `;
+
+    popover.hidden = false;
+    positionVocabPreviewPopover();
+
+    // Enrich asynchronously with IPA phonetics, audio & concise English definition when online
+    const reqId = ++vocabPopoverReqId;
+    if (
+      !item.isPhrase &&
+      window.WonderVocabPreview &&
+      typeof window.WonderVocabPreview.fetchDictionaryMeta === 'function'
+    ) {
+      window.WonderVocabPreview.fetchDictionaryMeta(item.term).then((meta) => {
+        if (reqId !== vocabPopoverReqId || popover.hidden) return;
+        const fallbackEl = document.getElementById('vp-gloss-fallback');
+
+        if (!meta) {
+          if (fallbackEl) {
+            fallbackEl.textContent = 'Tra nghĩa chi tiết & ví dụ chuẩn tại Cambridge / Oxford bên dưới.';
+          }
+          return;
+        }
+
+        if (meta.phonetic || meta.audio) {
+          const row = document.getElementById('vp-phonetic-row');
+          const txt = document.getElementById('vp-phonetic-text');
+          const audioBtn = document.getElementById('vp-audio-btn');
+          if (row) row.hidden = false;
+          if (txt && meta.phonetic) txt.textContent = meta.phonetic;
+          if (audioBtn && meta.audio) {
+            audioBtn.dataset.audioUrl = meta.audio;
+            audioBtn.hidden = false;
+          }
+        }
+
+        if (!item.pos && meta.enPos) {
+          const posPill = document.getElementById('vp-pos-pill');
+          if (posPill) {
+            posPill.textContent = meta.enPos;
+            posPill.hidden = false;
+          }
+        }
+
+        if (meta.enDef) {
+          vocabPopoverLiveEnDef = meta.enDef;
+          const defEl = document.getElementById('vp-en-def');
+          if (defEl) {
+            defEl.textContent = meta.enDef;
+            defEl.hidden = false;
+          }
+          if (fallbackEl) fallbackEl.hidden = true;
+        } else if (fallbackEl) {
+          fallbackEl.textContent = 'Tra nghĩa chi tiết & ví dụ chuẩn tại Cambridge / Oxford bên dưới.';
+        }
+
+        positionVocabPreviewPopover();
+      });
+    }
   }
 
   function renderFontOptions() {
@@ -2717,6 +3085,7 @@
 
     ui.fontMenuAnchorId = anchorId;
     closeGeminiMenu();
+    closeVocabPreviewPopover();
     renderFontOptions();
     menu.hidden = false;
     if (btn && anchorId === 'btn-font-switcher') btn.setAttribute('aria-expanded', 'true');
@@ -2763,6 +3132,7 @@
 
     closeGeminiMenu();
     closeFontMenu();
+    closeVocabPreviewPopover();
     ui.compactDrawerOpen = true;
     clearAllPendingFlipTimers();
     drawer.classList.add('is-open');
@@ -2938,6 +3308,7 @@
       saveUserState(false);
       closeGeminiMenu();
       closeFontMenu();
+      closeVocabPreviewPopover();
       closeCompactDrawer();
       resetCardRevealMemory();
       renderAll();
@@ -2949,6 +3320,7 @@
       closeCompactDrawer();
       closeGeminiMenu();
       closeFontMenu();
+      closeVocabPreviewPopover();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
@@ -2965,6 +3337,7 @@
       const nextTab = tabBtn.dataset.tab;
       closeCompactDrawer();
       closeGeminiMenu();
+      closeVocabPreviewPopover();
       if (ui.tab !== nextTab) {
         ui.tab = nextTab;
         resetCardRevealMemory();
@@ -3042,6 +3415,7 @@
       if (!tabBtn) return;
       ui.tab = tabBtn.dataset.tab;
       closeGeminiMenu();
+      closeVocabPreviewPopover();
       resetCardRevealMemory();
       renderAll();
     });
@@ -3120,6 +3494,7 @@
         if (searchInput) searchInput.value = '';
       }
       getOrCreateDailyDeck(true);
+      closeVocabPreviewPopover();
       pendingDeckDeal = 'reroll';
       resetCardRevealMemory();
       renderAll();
@@ -3179,6 +3554,13 @@
         return;
       }
 
+      const vocabChip = e.target.closest('.vocab-chip[data-vocab-preview]');
+      if (vocabChip) {
+        e.stopPropagation();
+        openVocabPreviewPopover(vocabChip, vocabChip.dataset.id, vocabChip.dataset.vocabPreview);
+        return;
+      }
+
       const cardBtn = e.target.closest('[data-action]');
       if (cardBtn) {
         const action = cardBtn.dataset.action;
@@ -3215,11 +3597,71 @@
       triggerGeminiPrompt(ui.geminiTargetId, item.dataset.geminiMode);
     });
 
+    // Vocab preview popover actions
+    document.getElementById('vocab-preview-popover')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vp-action]');
+      if (!btn) return;
+      const action = btn.dataset.vpAction;
+
+      if (action === 'close') {
+        closeVocabPreviewPopover();
+        return;
+      }
+
+      if (action === 'play-audio') {
+        const audioUrl = btn.dataset.audioUrl;
+        if (!audioUrl) return;
+        stopVocabPreviewAudio();
+        try {
+          vocabPreviewAudio = new Audio(audioUrl);
+          vocabPreviewAudio.play().catch(() => {
+            showToast('Không thể phát âm thanh trên trình duyệt này');
+          });
+        } catch {
+          showToast('Không thể phát âm thanh');
+        }
+        return;
+      }
+
+      const target = ui.vocabPreviewTarget;
+      if (!target) return;
+      const article = articleById.get(target.articleId);
+      const item = article?.vocabPreview?.find((v) => v.term === target.term);
+      if (!article || !item) return;
+
+      if (action === 'quick-save') {
+        quickSavePreviewVocab(article, item);
+        closeVocabPreviewPopover();
+      } else if (action === 'edit-save') {
+        const prefill = {
+          term: item.term,
+          context: item.inCard ? item.context : '',
+          note: buildVocabPreviewNote(item, vocabPopoverLiveEnDef)
+        };
+        closeVocabPreviewPopover();
+        openVocabModal({ article, prefill });
+      } else if (action === 'edit-existing') {
+        const existing = getSavedVocabByTerm(item.term);
+        closeVocabPreviewPopover();
+        if (existing) openVocabModal({ existing });
+      }
+    });
+
     // Close popovers & drawer on outside click
     document.addEventListener('click', (e) => {
       const menu = document.getElementById('gemini-menu');
       if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-action="gemini"]')) {
         closeGeminiMenu();
+      }
+
+      const vpPopover = document.getElementById('vocab-preview-popover');
+      if (
+        vpPopover &&
+        !vpPopover.hidden &&
+        !vpPopover.contains(e.target) &&
+        !e.target.closest('.vocab-chip[data-vocab-preview]')
+      ) {
+        closeVocabPreviewPopover();
       }
 
       const fontMenu = document.getElementById('font-menu');
@@ -3253,9 +3695,21 @@
       }
     });
 
+    window.addEventListener('scroll', () => {
+      if (ui.vocabPreviewTarget && vocabPopoverAnchor) {
+        const r = vocabPopoverAnchor.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight) {
+          closeVocabPreviewPopover();
+        } else {
+          positionVocabPreviewPopover();
+        }
+      }
+    }, { passive: true });
+
     window.addEventListener('resize', () => {
       closeGeminiMenu();
       closeFontMenu();
+      closeVocabPreviewPopover();
       if (deckFlipState.isDealing) {
         const grid = document.getElementById('today-grid');
         cancelDeckDealSequence();
@@ -3435,6 +3889,7 @@
       if (e.key === 'Escape') {
         closeGeminiMenu();
         closeFontMenu();
+        closeVocabPreviewPopover();
         closeCompactDrawer();
         closeModal('vocab-modal');
         closeModal('sync-modal');

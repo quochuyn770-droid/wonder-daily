@@ -128,11 +128,26 @@
     : null;
 
   // Playing-card deck deal & scroll-to-flip state (Today feed)
-  const CARD_FULL_VIEW_FLIP_DELAY_MS = 1000;
+  const CARD_MIN_VISIBLE_RATIO = 0.9;
+  const CARD_STOPPED_FLIP_DELAY_MS = 500;
+  const CONTINUOUS_SCROLL_MIN_MS = 220;
+  const CONTINUOUS_SCROLL_MIN_DIST = 220;
+  const CONTINUOUS_SCROLL_MIN_RECENT = 55;
+  const CONTINUOUS_SCROLL_IDLE_MS = 200;
+  const PENDING_CARD_CONTINUE_SCROLL_PX = 70;
   let pendingDeckDeal = 'initial';
   let cardFlipObserver = null;
   let deckVisibilityListenersBound = false;
   let deckVisibilityRaf = false;
+  const scrollTracker = {
+    lastY: typeof window !== 'undefined' ? window.scrollY : 0,
+    lastAt: 0,
+    burstStartAt: 0,
+    burstDist: 0,
+    samples: [],
+    isContinuous: false,
+    idleTimer: null
+  };
   const deckFlipState = {
     active: false,
     signature: null,
@@ -1560,16 +1575,16 @@
   // PLAYING-CARD DECK STACK, DEAL & SCROLL-TO-FLIP (TODAY FEED)
   // =========================================================================
   function clearCardFlipTimer(card) {
-    const timerId = deckFlipState.pendingFlipTimers.get(card);
-    if (timerId !== undefined) {
-      clearTimeout(timerId);
+    const entry = deckFlipState.pendingFlipTimers.get(card);
+    if (entry !== undefined) {
+      clearTimeout(entry.timerId);
       deckFlipState.pendingFlipTimers.delete(card);
     }
   }
 
   function clearAllPendingFlipTimers() {
-    for (const timerId of deckFlipState.pendingFlipTimers.values()) {
-      clearTimeout(timerId);
+    for (const entry of deckFlipState.pendingFlipTimers.values()) {
+      clearTimeout(entry.timerId);
     }
     deckFlipState.pendingFlipTimers.clear();
   }
@@ -1596,6 +1611,7 @@
       grid.classList.remove('is-deck-stage');
       grid.querySelectorAll('.article-card.is-playing-card').forEach((card) => {
         card.classList.remove('is-stacked', 'is-dealing');
+        delete card.dataset.flipQueued;
         card.style.transition = '';
         card.style.transform = '';
         card.style.zIndex = '';
@@ -1618,6 +1634,7 @@
   function flipPlayingCard(card, runId) {
     if (runId !== deckFlipState.runId) return;
     if (!card || !card.isConnected) return;
+    delete card.dataset.flipQueued;
     if (!card.classList.contains('is-face-down')) return;
 
     clearCardFlipTimer(card);
@@ -1662,28 +1679,80 @@
     scheduleDeckTimer(settleCard, 760);
   }
 
-  function isCardFullyVisible(card) {
-    if (!card || !card.isConnected) return false;
-    if (ui.compactDrawerOpen) return false;
-    if (document.querySelector('.modal-backdrop:not([hidden])')) return false;
+  function updateScrollActivity() {
+    const now = performance.now();
+    const currentY = window.scrollY;
+    const dy = Math.abs(currentY - scrollTracker.lastY);
+    scrollTracker.lastY = currentY;
+
+    if (dy === 0) return;
+
+    if (now - scrollTracker.lastAt > 240) {
+      scrollTracker.burstStartAt = now;
+      scrollTracker.burstDist = dy;
+      scrollTracker.samples.length = 0;
+    } else {
+      scrollTracker.burstDist += dy;
+    }
+
+    scrollTracker.lastAt = now;
+    scrollTracker.samples.push({ t: now, dy });
+    const cutoff = now - 130;
+    while (scrollTracker.samples.length && scrollTracker.samples[0].t < cutoff) {
+      scrollTracker.samples.shift();
+    }
+
+    let recentDist = 0;
+    for (let i = 0; i < scrollTracker.samples.length; i++) {
+      recentDist += scrollTracker.samples[i].dy;
+    }
+
+    const burstDuration = now - scrollTracker.burstStartAt;
+    scrollTracker.isContinuous = (
+      burstDuration >= CONTINUOUS_SCROLL_MIN_MS &&
+      scrollTracker.burstDist >= CONTINUOUS_SCROLL_MIN_DIST &&
+      recentDist >= CONTINUOUS_SCROLL_MIN_RECENT
+    );
+
+    if (scrollTracker.idleTimer) clearTimeout(scrollTracker.idleTimer);
+    scrollTracker.idleTimer = setTimeout(() => {
+      scrollTracker.idleTimer = null;
+      scrollTracker.isContinuous = false;
+      scrollTracker.samples.length = 0;
+    }, CONTINUOUS_SCROLL_IDLE_MS);
+  }
+
+  function getCardVisibleRatio(card) {
+    if (!card || !card.isConnected) return 0;
+    if (ui.compactDrawerOpen) return 0;
+    if (document.querySelector('.modal-backdrop:not([hidden])')) return 0;
 
     const rect = card.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (rect.width <= 0 || rect.height <= 0) return 0;
 
     const compactBar = document.getElementById('compact-bar');
     const topBound = ui.compactBarVisible ? (compactBar?.offsetHeight || 52) : 0;
     const bottomBound = window.innerHeight;
     const rightBound = window.innerWidth;
-    const tol = 1;
 
-    if (rect.left < -tol || rect.right > rightBound + tol) return false;
+    const visLeft = Math.max(0, rect.left);
+    const visRight = Math.min(rightBound, rect.right);
+    const visTop = Math.max(topBound, rect.top);
+    const visBottom = Math.min(bottomBound, rect.bottom);
 
-    const availableHeight = bottomBound - topBound;
-    if (rect.height > availableHeight - 2) {
-      return rect.top <= topBound + 12 && rect.bottom >= bottomBound - 12;
+    const visW = Math.max(0, visRight - visLeft);
+    const visH = Math.max(0, visBottom - visTop);
+    const totalArea = rect.width * rect.height;
+    if (totalArea <= 0) return 0;
+
+    const availableHeight = Math.max(1, bottomBound - topBound);
+    if (rect.height > availableHeight) {
+      const widthRatio = visW / rect.width;
+      const screenFillRatio = visH / availableHeight;
+      return Math.min(widthRatio, screenFillRatio);
     }
 
-    return rect.top >= topBound - tol && rect.bottom <= bottomBound + tol;
+    return (visW * visH) / totalArea;
   }
 
   function evaluateFullyVisibleCards() {
@@ -1692,18 +1761,40 @@
     if (!grid) return;
 
     const runId = deckFlipState.runId;
+    const currentY = window.scrollY;
+    const continuous = scrollTracker.isContinuous;
     const readyCards = Array.from(
       grid.querySelectorAll('.article-card.is-playing-card.is-face-down:not(.is-stacked):not(.is-dealing)')
     );
 
-    const newlyVisible = [];
+    const toFlipNow = [];
+    const toSchedule = [];
+
     for (const card of readyCards) {
-      if (isCardFullyVisible(card)) {
-        if (!deckFlipState.pendingFlipTimers.has(card)) {
-          newlyVisible.push(card);
+      if (card.dataset.flipQueued === '1') continue;
+
+      const qualified = getCardVisibleRatio(card) >= CARD_MIN_VISIBLE_RATIO - 0.001;
+      const pending = deckFlipState.pendingFlipTimers.get(card);
+
+      if (qualified) {
+        if (continuous) {
+          clearCardFlipTimer(card);
+          toFlipNow.push(card);
+        } else if (pending) {
+          if (Math.abs(currentY - pending.startScrollY) >= PENDING_CARD_CONTINUE_SCROLL_PX) {
+            clearCardFlipTimer(card);
+            toFlipNow.push(card);
+          }
+        } else {
+          toSchedule.push(card);
         }
-      } else {
-        clearCardFlipTimer(card);
+      } else if (pending) {
+        if (continuous || Math.abs(currentY - pending.startScrollY) >= PENDING_CARD_CONTINUE_SCROLL_PX) {
+          clearCardFlipTimer(card);
+          toFlipNow.push(card);
+        } else {
+          clearCardFlipTimer(card);
+        }
       }
     }
 
@@ -1713,22 +1804,36 @@
       }
     }
 
-    if (!newlyVisible.length) return;
-
-    newlyVisible.sort((a, b) => Number(a.dataset.cardIndex || 0) - Number(b.dataset.cardIndex || 0));
-    newlyVisible.forEach((card, batchIdx) => {
-      const delay = CARD_FULL_VIEW_FLIP_DELAY_MS + batchIdx * 60;
-      const timerId = setTimeout(() => {
-        deckFlipState.pendingFlipTimers.delete(card);
-        if (runId !== deckFlipState.runId) return;
-        if (!card.isConnected || !card.classList.contains('is-face-down')) return;
-        if (card.classList.contains('is-stacked') || card.classList.contains('is-dealing')) return;
-        if (!isCardFullyVisible(card)) return;
+    if (toFlipNow.length) {
+      toFlipNow.sort((a, b) => Number(a.dataset.cardIndex || 0) - Number(b.dataset.cardIndex || 0));
+      toFlipNow.forEach((card, idx) => {
         if (cardFlipObserver) cardFlipObserver.unobserve(card);
-        flipPlayingCard(card, runId);
-      }, delay);
-      deckFlipState.pendingFlipTimers.set(card, timerId);
-    });
+        if (idx === 0) {
+          flipPlayingCard(card, runId);
+        } else {
+          card.dataset.flipQueued = '1';
+          scheduleDeckTimer(() => flipPlayingCard(card, runId), idx * 45);
+        }
+      });
+    }
+
+    if (toSchedule.length) {
+      toSchedule.sort((a, b) => Number(a.dataset.cardIndex || 0) - Number(b.dataset.cardIndex || 0));
+      toSchedule.forEach((card, batchIdx) => {
+        const delay = CARD_STOPPED_FLIP_DELAY_MS + batchIdx * 50;
+        const startScrollY = currentY;
+        const timerId = setTimeout(() => {
+          deckFlipState.pendingFlipTimers.delete(card);
+          if (runId !== deckFlipState.runId) return;
+          if (!card.isConnected || !card.classList.contains('is-face-down')) return;
+          if (card.classList.contains('is-stacked') || card.classList.contains('is-dealing')) return;
+          if (getCardVisibleRatio(card) < CARD_MIN_VISIBLE_RATIO - 0.001) return;
+          if (cardFlipObserver) cardFlipObserver.unobserve(card);
+          flipPlayingCard(card, runId);
+        }, delay);
+        deckFlipState.pendingFlipTimers.set(card, { timerId, startScrollY });
+      });
+    }
   }
 
   function scheduleDeckVisibilityCheck() {
@@ -1743,7 +1848,11 @@
   function ensureDeckVisibilityListeners() {
     if (deckVisibilityListenersBound) return;
     deckVisibilityListenersBound = true;
-    window.addEventListener('scroll', scheduleDeckVisibilityCheck, { passive: true });
+    scrollTracker.lastY = window.scrollY;
+    window.addEventListener('scroll', () => {
+      updateScrollActivity();
+      scheduleDeckVisibilityCheck();
+    }, { passive: true });
     window.addEventListener('resize', scheduleDeckVisibilityCheck, { passive: true });
   }
 
@@ -1759,7 +1868,7 @@
       }
       if (entries.length) scheduleDeckVisibilityCheck();
     }, {
-      threshold: [0, 0.25, 0.5, 0.75, 0.95, 1]
+      threshold: [0, 0.25, 0.5, 0.75, 0.9, 0.95, 1]
     });
 
     return cardFlipObserver;

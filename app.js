@@ -101,7 +101,7 @@
     tab: 'today',
     vibe: 'all',
     level: 'all',
-    freeOnly: userState.prefs?.freeOnly !== false,
+    freeOnly: userState.prefs?.freeOnly === true,
     search: '',
     eraMode: ERA_MODES[userState.prefs?.eraMode] ? userState.prefs.eraMode : 'balanced',
     exploreSort: 'newest',
@@ -323,7 +323,8 @@
       },
       prefs: {
         eraMode: 'balanced',
-        freeOnly: true
+        freeOnly: false,
+        freeOnlyDefaultVer: 2
       }
     };
   }
@@ -417,7 +418,9 @@
 
     if (raw.prefs && typeof raw.prefs === 'object') {
       base.prefs.eraMode = ERA_MODES[raw.prefs.eraMode] ? raw.prefs.eraMode : 'balanced';
-      base.prefs.freeOnly = raw.prefs.freeOnly !== false;
+      const ver = Number(raw.prefs.freeOnlyDefaultVer) || 0;
+      base.prefs.freeOnly = ver >= 2 ? raw.prefs.freeOnly === true : false;
+      base.prefs.freeOnlyDefaultVer = 2;
     }
 
     return base;
@@ -555,7 +558,8 @@
       streak: mergedStreak,
       prefs: {
         eraMode: ERA_MODES[newerPrefs.eraMode] ? newerPrefs.eraMode : 'balanced',
-        freeOnly: newerPrefs.freeOnly !== false
+        freeOnly: newerPrefs.freeOnly === true,
+        freeOnlyDefaultVer: 2
       }
     };
   }
@@ -1332,7 +1336,7 @@
       if (remoteState) {
         userState = mergeStates(userState, remoteState, { respectRemovals: true });
         ui.eraMode = ERA_MODES[userState.prefs.eraMode] ? userState.prefs.eraMode : ui.eraMode;
-        ui.freeOnly = userState.prefs.freeOnly !== false;
+        ui.freeOnly = userState.prefs.freeOnly === true;
         saveUserState(false);
       }
 
@@ -1454,8 +1458,8 @@
     if (ui.level !== 'all') {
       parts.push(ui.level);
     }
-    if (!ui.freeOnly) {
-      parts.push('Gồm nguồn giới hạn');
+    if (ui.freeOnly) {
+      parts.push('Chỉ nguồn miễn phí');
     }
 
     const hasActive = parts.length > 0;
@@ -1719,7 +1723,7 @@
       metaEl.textContent = `${todayLabel} · ${readInDeck}/${deck.length} bài đã đọc · Cố định trong ngày`;
     }
 
-    const hasCustomFilter = ui.vibe !== 'all' || ui.level !== 'all' || !ui.freeOnly;
+    const hasCustomFilter = ui.vibe !== 'all' || ui.level !== 'all' || ui.freeOnly;
     if (noticeEl) {
       if (hasCustomFilter) {
         noticeEl.hidden = false;
@@ -2343,12 +2347,12 @@
       ui.tab = 'today';
       ui.vibe = 'all';
       ui.level = 'all';
-      ui.freeOnly = true;
+      ui.freeOnly = false;
       ui.search = '';
       ui.explorePage = 1;
       const searchEl = document.getElementById('search-input');
       if (searchEl) searchEl.value = '';
-      userState.prefs.freeOnly = true;
+      userState.prefs.freeOnly = false;
       saveUserState(false);
       setFilterPanelOpen(false);
       closeGeminiMenu();
@@ -2461,15 +2465,15 @@
     });
 
     document.getElementById('btn-filter-quick-reset')?.addEventListener('click', () => {
-      const freeChanged = !ui.freeOnly;
+      const freeChanged = ui.freeOnly;
       ui.vibe = 'all';
       ui.level = 'all';
-      ui.freeOnly = true;
+      ui.freeOnly = false;
       ui.search = '';
       ui.explorePage = 1;
       const searchEl = document.getElementById('search-input');
       if (searchEl) searchEl.value = '';
-      userState.prefs.freeOnly = true;
+      userState.prefs.freeOnly = false;
       if (freeChanged) saveUserState(true);
       resetCardRevealMemory();
       renderAll();
@@ -2579,10 +2583,10 @@
       if (e.target.closest('#btn-reset-filters') || e.target.closest('#btn-empty-reset')) {
         ui.vibe = 'all';
         ui.level = 'all';
-        ui.freeOnly = true;
+        ui.freeOnly = false;
         ui.search = '';
         if (searchInput) searchInput.value = '';
-        userState.prefs.freeOnly = true;
+        userState.prefs.freeOnly = false;
         saveUserState(false);
         renderAll();
         return;

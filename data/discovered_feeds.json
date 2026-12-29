@@ -376,10 +376,14 @@
     ]
   },
   "now-i-know": {
-    "discovered_at": "2026-12-27",
+    "discovered_at": "2026-12-29",
     "feed_checked": true,
     "feeds": [],
-    "home_url": "https://nowiknow.com"
+    "home_url": "https://nowiknow.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.nowiknow.com/sitemap.xml"
+    ]
   },
   "open-culture": {
     "discovered_at": "2026-12-27",

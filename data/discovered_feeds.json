@@ -350,6 +350,22 @@
       "https://www.technologyreview.com/news-sitemap.xml"
     ]
   },
+  "nature": {
+    "discovered_at": "2026-12-30",
+    "feed_checked": true,
+    "feeds": [
+      "https://www.nature.com/nature.rss"
+    ],
+    "home_url": "https://www.nature.com",
+    "sitemap_checked": true,
+    "sitemaps": [
+      "https://www.nature.com/sitemap.xml",
+      "https://www.nature.com/subjects/sitemap.xml",
+      "https://www.nature.com/naturecareers/sitemapindex.xml",
+      "https://www.nature.com/latest-news/sitemap.xml",
+      "https://www.nature.com/sitemap-subjects-index.xml"
+    ]
+  },
   "nautilus": {
     "discovered_at": "2026-12-27",
     "feed_checked": true,
